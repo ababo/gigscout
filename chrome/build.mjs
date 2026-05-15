@@ -8,7 +8,7 @@ await fs.remove(outdir);
 await fs.copy("public", outdir);
 
 await esbuild.build({
-  entryPoints: ["src/background.ts", "src/content.ts"],
+  entryPoints: ["src/background.ts", "src/job-content.ts"],
   bundle: true,
   outdir,
   format: "iife",
