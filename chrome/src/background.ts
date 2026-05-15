@@ -1,6 +1,11 @@
-console.log("loading background script");
+import { MessageType, type Message } from "./message";
 
-chrome.runtime.onMessage.addListener((msg, sender) => {
-  if (msg.type === "JOB") {
+console.info("starting gigscout background worker");
+
+chrome.runtime.onMessage.addListener((msg: Message, sender) => {
+  if (msg.type === MessageType.JOB) {
+    console.debug(
+      `received ${msg.format} job ${msg.id} from tab ${sender.tab?.index}`,
+    );
   }
 });

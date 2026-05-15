@@ -1,44 +1,43 @@
-import { JobFormat } from "./message";
+import { JobFormat, MessageType } from "./message";
 
-console.info("loading content script");
+console.info("starting gigscout content script");
 
 type JobState = {
   element: HTMLElement;
-  hash: string;
   timer?: number;
 };
 
 const jobs = new Map<string, JobState>();
 
-function hashElement(element: Element) {
-  return element.textContent;
-}
-
 function sendJob(id: string, format: JobFormat) {
-  console.info(
-    `sending ${format} job ${id}: ${jobs.get(id)?.element.outerHTML}`,
-  );
-}
-
-function updateJob(id: string, format: JobFormat, element: HTMLElement) {
-  const hash = hashElement(element);
-  const existing = jobs.get(id);
-  if (existing?.hash === hash) {
+  const job = jobs.get(id);
+  if (!job) {
     return;
   }
 
-  const state: JobState = existing ?? { element, hash };
-  state.element = element;
-  state.hash = hash;
+  chrome.runtime.sendMessage({
+    type: MessageType.JOB,
+    id,
+    format,
+    text: job.element.innerText,
+  });
 
-  if (state.timer) {
-    clearTimeout(state.timer);
+  console.debug(`sent ${format} job ${id} ${job.element.outerHTML}`);
+}
+
+function updateJob(id: string, format: JobFormat, element: HTMLElement) {
+  let job = jobs.get(id) ?? { element };
+  job.element = element;
+
+  if (job.timer) {
+    clearTimeout(job.timer);
   }
-  state.timer = window.setTimeout(() => {
+
+  job.timer = window.setTimeout(() => {
     sendJob(id, format);
   }, 1000);
 
-  jobs.set(id, state);
+  jobs.set(id, job);
 }
 
 function getUrlPath() {
@@ -64,7 +63,6 @@ function getOutermostMatch(node: Node, selector: string): HTMLElement | null {
 function extractJobIdFromPath(path: string): string | null {
   const match = path.match(/~(\d+)/);
   if (!match || !match[1]) {
-    console.log("1");
     return null;
   }
 
@@ -72,7 +70,6 @@ function extractJobIdFromPath(path: string): string | null {
 
   const raw = match[1];
   if (raw.length < EXPECTED_LENGTH) {
-    console.log("2");
     return null;
   }
 

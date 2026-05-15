@@ -14,5 +14,5 @@ export type Message = {
   type: typeof MessageType.JOB;
   id: string;
   format: JobFormat;
-  html: string;
+  text: string;
 };
