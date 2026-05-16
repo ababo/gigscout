@@ -7,9 +7,9 @@ type JobState = {
   timer?: number;
 };
 
-const jobs = new Map<string, JobState>();
+const jobs = new Map<number, JobState>();
 
-function sendJob(id: string, format: JobFormat) {
+function sendJob(id: number, format: JobFormat) {
   const job = jobs.get(id);
   if (!job) {
     return;
@@ -25,7 +25,7 @@ function sendJob(id: string, format: JobFormat) {
   console.debug(`sent ${format} job ${id} ${job.element.outerHTML}`);
 }
 
-function updateJob(id: string, format: JobFormat, element: HTMLElement) {
+function updateJob(id: number, format: JobFormat, element: HTMLElement) {
   let job = jobs.get(id) ?? { element };
   job.element = element;
 
@@ -135,7 +135,7 @@ const jobObserver = new MutationObserver((mutations) => {
       continue;
     }
 
-    updateJob(id, rule.format, job);
+    updateJob(Number(id), rule.format, job);
   }
 });
 

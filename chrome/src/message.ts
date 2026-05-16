@@ -12,7 +12,7 @@ export enum JobFormat {
 
 export type Message = {
   type: typeof MessageType.JOB;
-  id: string;
+  id: number;
   format: JobFormat;
   text: string;
 };
