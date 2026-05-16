@@ -1,10 +1,29 @@
 mod rpc;
 
 use jsonrpsee::server::ServerBuilder;
+use sqlx::{migrate::Migrator, postgres::PgPoolOptions};
+use std::env;
 use std::net::SocketAddr;
+use std::path::Path;
 
 #[tokio::main]
 async fn main() {
+    let database_url = env::var("DATABASE_URL").expect("DATABASE_URL must be set");
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("failed to connect to database");
+
+    let migrations_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    let migrator = Migrator::new(migrations_path)
+        .await
+        .expect("failed to load database migrations");
+    migrator
+        .run(&pool)
+        .await
+        .expect("failed to run database migrations");
+
     let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
     let server = ServerBuilder::default()
         .build(addr)
@@ -16,6 +35,6 @@ async fn main() {
         .expect("failed to read JSON-RPC server address");
 
     println!("JSON-RPC HTTP and WS listening on {local_addr}");
-    let handle = server.start(rpc::module());
+    let handle = server.start(rpc::module(pool));
     handle.stopped().await;
 }
