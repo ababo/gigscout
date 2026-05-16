@@ -1,21 +1,21 @@
 mod rpc;
 
-use axum::{Router, routing::post};
+use jsonrpsee::server::ServerBuilder;
 use std::net::SocketAddr;
-use tokio::net::TcpListener;
 
 #[tokio::main]
 async fn main() {
-    let app = Router::new()
-        .route("/rpc", post(rpc::handle_rpc))
-        .route("/health", axum::routing::get(rpc::health));
-
     let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
-    let listener = TcpListener::bind(addr)
+    let server = ServerBuilder::default()
+        .build(addr)
         .await
-        .expect("failed to bind backend listener");
+        .expect("failed to build JSON-RPC server");
 
-    axum::serve(listener, app)
-        .await
-        .expect("backend server failed");
+    let local_addr = server
+        .local_addr()
+        .expect("failed to read JSON-RPC server address");
+
+    println!("JSON-RPC HTTP and WS listening on {local_addr}");
+    let handle = server.start(rpc::module());
+    handle.stopped().await;
 }

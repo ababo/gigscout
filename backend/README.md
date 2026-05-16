@@ -1,24 +1,29 @@
-# Gigscout Backend
+# GigScout Backend
 
-Rust backend service built with Axum and JSON-RPC 2.0 boilerplate.
+Rust backend service built with `jsonrpsee`.
 
 ## Run
 
 ```bash
-cargo run
+cargo run --manifest-path backend/Cargo.toml
 ```
 
-The server listens on `http://127.0.0.1:3000`.
+The server listens on `127.0.0.1:3000` and supports JSON-RPC over both HTTP and WebSocket.
 
-## Endpoints
-
-- `GET /health` returns a simple health payload.
-- `POST /rpc` accepts JSON-RPC 2.0 requests.
+## HTTP
 
 Example request shape:
 
 ```bash
-curl -X POST http://127.0.0.1:3000/rpc \
+curl -X POST http://127.0.0.1:3000 \
   -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","method":"your.method","params":{},"id":1}'
+```
+
+## WebSocket
+
+Connect a JSON-RPC WebSocket client to:
+
+```text
+ws://127.0.0.1:3000
 ```
