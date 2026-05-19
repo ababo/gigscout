@@ -1,3 +1,4 @@
+import { fnv1aHash, stableStringify } from "./hash";
 import { JobFormat, MessageType } from "./message";
 import type { Message } from "./message";
 
@@ -10,6 +11,7 @@ type ElementState = {
 };
 
 const elements = new Map<string, ElementState>();
+const sentHashes = new Set<number>();
 
 const WORK_HISTORY_ELEMENT_PREFIX = "wh:";
 
@@ -25,7 +27,11 @@ function getTextForMessage(
   return clone.innerText;
 }
 
-function updateElement(id: string, send: (id: string) => void, element: HTMLElement) {
+function updateElement(
+  id: string,
+  send: (id: string) => void,
+  element: HTMLElement,
+) {
   const state = elements.get(id) ?? { element, send };
   state.element = element;
   state.send = send;
@@ -98,7 +104,12 @@ function extractFreelancerIdFromWorkItem(item: HTMLElement): string | null {
   return extractJobIdFromPath(link.getAttribute("href") ?? link.href);
 }
 
-function sendToBackground(msg: Message) {
+function sendToBackground(storageKey: string, msg: Message) {
+  const hash = fnv1aHash(stableStringify(msg as Record<string, unknown>));
+  if (sentHashes.has(hash)) {
+    return;
+  }
+  sentHashes.add(hash);
   console.debug(`sent to background worker ${JSON.stringify(msg)}`);
   chrome.runtime.sendMessage(msg);
 }
@@ -150,7 +161,7 @@ function createJobSend(format: JobFormat, removalSelector?: string) {
 
     const text = getTextForMessage(state.element, removalSelector);
 
-    sendToBackground({
+    sendToBackground(id, {
       type: MessageType.JOB,
       id: Number(id),
       format,
@@ -173,7 +184,7 @@ function createWorkHistorySend() {
 
     const text = getTextForMessage(state.element);
 
-    sendToBackground({
+    sendToBackground(id, {
       type: MessageType.WORK_HISTORY_ITEM,
       jobId: ids.jobId,
       freelancerId: ids.freelancerId,
@@ -254,7 +265,9 @@ const PATH_EXTRACTOR_RULES: ExtractionRule[] = [
 function scanMatchingElements(path: string) {
   const rules = PATH_EXTRACTOR_RULES.filter((r) => r.match(path));
   for (const rule of rules) {
-    for (const element of document.querySelectorAll<HTMLElement>(rule.selector)) {
+    for (const element of document.querySelectorAll<HTMLElement>(
+      rule.selector,
+    )) {
       const id = rule.extractId(element);
       if (!id) {
         continue;
@@ -278,13 +291,11 @@ const elementObserver = new MutationObserver((mutations) => {
         if (!element) {
           continue;
         }
-        console.log(`matched selector ${rule.selector}`);
 
         const id = rule.extractId(element);
         if (!id) {
           continue;
         }
-        console.log(`extracted id ${id}`);
 
         updateElement(id, rule.send, element);
       }
