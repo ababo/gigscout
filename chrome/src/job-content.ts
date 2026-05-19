@@ -1,43 +1,54 @@
 import { JobFormat, MessageType } from "./message";
+import type { Message } from "./message";
 
 console.info("starting gigscout content script");
 
-type JobState = {
+type ElementState = {
   element: HTMLElement;
   timer?: number;
+  send: (id: string) => void;
 };
 
-const jobs = new Map<number, JobState>();
+const elements = new Map<string, ElementState>();
 
-function sendJob(id: number, format: JobFormat) {
-  const job = jobs.get(id);
-  if (!job) {
-    return;
+const WORK_HISTORY_ELEMENT_PREFIX = "wh:";
+
+function getTextForMessage(
+  element: HTMLElement,
+  removalSelector?: string,
+): string {
+  if (!removalSelector || element.querySelector(removalSelector) === null) {
+    return element.innerText;
   }
-
-  chrome.runtime.sendMessage({
-    type: MessageType.JOB,
-    id,
-    format,
-    text: job.element.innerText,
-  });
-
-  console.debug(`sent ${format} job ${id} ${job.element.outerHTML}`);
+  const clone = element.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll(removalSelector).forEach((el) => el.remove());
+  return clone.innerText;
 }
 
-function updateJob(id: number, format: JobFormat, element: HTMLElement) {
-  let job = jobs.get(id) ?? { element };
-  job.element = element;
+function updateElement(id: string, send: (id: string) => void, element: HTMLElement) {
+  const state = elements.get(id) ?? { element, send };
+  state.element = element;
+  state.send = send;
 
-  if (job.timer) {
-    clearTimeout(job.timer);
+  if (state.timer) {
+    clearTimeout(state.timer);
   }
 
-  job.timer = window.setTimeout(() => {
-    sendJob(id, format);
+  state.timer = window.setTimeout(() => {
+    state.send(id);
   }, 1000);
 
-  jobs.set(id, job);
+  elements.set(id, state);
+}
+
+function mutationRoots(mutation: MutationRecord): Node[] {
+  const roots = [mutation.target];
+  for (const node of mutation.addedNodes) {
+    if (node instanceof HTMLElement) {
+      roots.push(node);
+    }
+  }
+  return roots;
 }
 
 function getUrlPath() {
@@ -61,85 +72,229 @@ function getOutermostMatch(node: Node, selector: string): HTMLElement | null {
 }
 
 function extractJobIdFromPath(path: string): string | null {
-  const match = path.match(/~(\d+)/);
-  if (!match || !match[1]) {
+  const match = path.match(/~0[12]([0-9a-f]+)/i);
+  if (!match?.[1]) {
     return null;
   }
 
   const EXPECTED_LENGTH = 19;
-
   const raw = match[1];
-  if (raw.length < EXPECTED_LENGTH) {
+
+  if (raw.length >= EXPECTED_LENGTH) {
+    return raw.slice(-EXPECTED_LENGTH);
+  }
+
+  return raw;
+}
+
+function extractFreelancerIdFromWorkItem(item: HTMLElement): string | null {
+  const link = item.querySelector<HTMLAnchorElement>(
+    'a[href*="/freelancers/~"]',
+  );
+  if (!link) {
     return null;
   }
 
-  return raw.slice(-EXPECTED_LENGTH);
+  return extractJobIdFromPath(link.getAttribute("href") ?? link.href);
+}
+
+function sendToBackground(msg: Message) {
+  console.debug(`sent to background worker ${JSON.stringify(msg)}`);
+  chrome.runtime.sendMessage(msg);
+}
+
+function extractWorkHistoryIds(
+  item: HTMLElement,
+): { jobId: string; freelancerId: string | null; isJobHidden: boolean } | null {
+  const freelancerId = extractFreelancerIdFromWorkItem(item);
+
+  const jobLink = item.querySelector<HTMLAnchorElement>(
+    'a.js-job-link, a[href*="/jobs/~"]',
+  );
+  if (jobLink) {
+    const jobId = extractJobIdFromPath(
+      jobLink.getAttribute("href") ?? jobLink.href,
+    );
+    if (jobId) {
+      return { jobId, freelancerId, isJobHidden: false };
+    }
+  }
+
+  const jobId = extractJobIdFromPath(getUrlPath());
+  if (!jobId) {
+    return null;
+  }
+
+  return { jobId, freelancerId, isJobHidden: true };
 }
 
 type ExtractionRule = {
   match: (path: string) => boolean;
   selector: string;
-  extractID: (job: HTMLElement) => string | null;
-  format: JobFormat;
+  extractId: (element: HTMLElement) => string | null;
+  send: (id: string) => void;
 };
+
+const JOB_DETAILS_CONTENT_REMOVAL =
+  '.extra-jobs-cards, [data-test="LocalTime"], [data-qa="client-location"] div span:last-child, li.ca-item:has(#last-viewed) span.value';
+
+const JOB_DETAILS_VIEWER_REMOVAL =
+  '.client-history-section, [data-test="about-client-location"] span:last-child, [data-test="activity-last-viewed"] .client-activity-value';
+
+function createJobSend(format: JobFormat, removalSelector?: string) {
+  return (id: string) => {
+    const state = elements.get(id);
+    if (!state) {
+      return;
+    }
+
+    const text = getTextForMessage(state.element, removalSelector);
+
+    sendToBackground({
+      type: MessageType.JOB,
+      id: Number(id),
+      format,
+      text,
+    });
+  };
+}
+
+function createWorkHistorySend() {
+  return (id: string) => {
+    const state = elements.get(id);
+    if (!state) {
+      return;
+    }
+
+    const ids = extractWorkHistoryIds(state.element);
+    if (!ids) {
+      return;
+    }
+
+    const text = getTextForMessage(state.element);
+
+    sendToBackground({
+      type: MessageType.WORK_HISTORY_ITEM,
+      jobId: ids.jobId,
+      freelancerId: ids.freelancerId,
+      isJobHidden: ids.isJobHidden,
+      text,
+    });
+  };
+}
+
+const PATH_BEST_MATCHES = "/nx/find-work/best-matches";
+const PATH_BEST_MATCHES_DETAILS = /^\/nx\/find-work\/best-matches\/details\//;
+const PATH_SEARCH_JOBS = "/nx/search/jobs";
+const PATH_SEARCH_JOBS_DETAILS = /^\/nx\/search\/jobs\/details\//;
+const PATH_JOB_DETAILS_VIEWER = /^\/nx\/s\/job-details-viewer\/jobs\//;
+
+const JOB_DETAILS_FORMAT_PATHS = [
+  PATH_BEST_MATCHES_DETAILS,
+  PATH_SEARCH_JOBS_DETAILS,
+];
+
+const WORK_HISTORY_PATHS = [
+  ...JOB_DETAILS_FORMAT_PATHS,
+  PATH_JOB_DETAILS_VIEWER,
+];
+
+function matchesWorkHistoryPath(path: string): boolean {
+  return WORK_HISTORY_PATHS.some((pattern) => pattern.test(path));
+}
 
 const PATH_EXTRACTOR_RULES: ExtractionRule[] = [
   {
-    format: JobFormat.BEST_MATCHES,
-    match: (path: string) => path == "/nx/find-work/best-matches",
+    match: (path: string) => path === PATH_BEST_MATCHES,
     selector: "[data-ev-opening_uid]:not(button)",
-    extractID: (job: HTMLElement) => job.getAttribute("data-ev-opening_uid"),
+    extractId: (job: HTMLElement) => job.getAttribute("data-ev-opening_uid"),
+    send: createJobSend(JobFormat.BEST_MATCHES),
   },
   {
-    format: JobFormat.BEST_MATCHES_DETAILS,
-    match: (path: string) =>
-      /^\/nx\/find-work\/best-matches\/details\//.test(path),
+    match: (path: string) => PATH_BEST_MATCHES_DETAILS.test(path),
     selector: ".job-details-content",
-    extractID: (job: HTMLElement) => extractJobIdFromPath(getUrlPath()),
+    extractId: (job: HTMLElement) => extractJobIdFromPath(getUrlPath()),
+    send: createJobSend(
+      JobFormat.BEST_MATCHES_DETAILS,
+      JOB_DETAILS_CONTENT_REMOVAL,
+    ),
   },
   {
-    format: JobFormat.SEARCH,
-    match: (path: string) => path == "/nx/search/jobs",
+    match: (path: string) => path === PATH_SEARCH_JOBS,
     selector: "[data-ev-job-uid]",
-    extractID: (job: HTMLElement) => job.getAttribute("data-ev-job-uid"),
+    extractId: (job: HTMLElement) => job.getAttribute("data-ev-job-uid"),
+    send: createJobSend(JobFormat.SEARCH),
   },
   {
-    format: JobFormat.SEARCH_DETAILS,
-    match: (path: string) => /^\/nx\/search\/jobs\/details\//.test(path),
+    match: (path: string) => PATH_SEARCH_JOBS_DETAILS.test(path),
     selector: ".job-details-content",
-    extractID: (job: HTMLElement) => extractJobIdFromPath(getUrlPath()),
+    extractId: (job: HTMLElement) => extractJobIdFromPath(getUrlPath()),
+    send: createJobSend(JobFormat.SEARCH_DETAILS, JOB_DETAILS_CONTENT_REMOVAL),
   },
   {
-    format: JobFormat.DETAILS,
-    match: (path: string) => /^\/nx\/s\/job-details-viewer\/jobs\//.test(path),
+    match: (path: string) => PATH_JOB_DETAILS_VIEWER.test(path),
     selector: ".job-details-viewer-content",
-    extractID: (job: HTMLElement) => extractJobIdFromPath(getUrlPath()),
+    extractId: (job: HTMLElement) => extractJobIdFromPath(getUrlPath()),
+    send: createJobSend(JobFormat.DETAILS, JOB_DETAILS_VIEWER_REMOVAL),
+  },
+  {
+    match: matchesWorkHistoryPath,
+    selector:
+      ".extra-jobs-cards .item, .client-history-section .item, .history-item",
+    extractId: (item: HTMLElement) => {
+      const ids = extractWorkHistoryIds(item);
+      return ids
+        ? `${WORK_HISTORY_ELEMENT_PREFIX}${ids.jobId}:${ids.freelancerId ?? "null"}`
+        : null;
+    },
+    send: createWorkHistorySend(),
   },
 ];
 
-const jobObserver = new MutationObserver((mutations) => {
+function scanMatchingElements(path: string) {
+  const rules = PATH_EXTRACTOR_RULES.filter((r) => r.match(path));
+  for (const rule of rules) {
+    for (const element of document.querySelectorAll<HTMLElement>(rule.selector)) {
+      const id = rule.extractId(element);
+      if (!id) {
+        continue;
+      }
+      updateElement(id, rule.send, element);
+    }
+  }
+}
+
+const elementObserver = new MutationObserver((mutations) => {
   const path = getUrlPath();
-  const rule = PATH_EXTRACTOR_RULES.find((r) => r.match(path)) ?? null;
-  if (!rule) {
+  const rules = PATH_EXTRACTOR_RULES.filter((r) => r.match(path));
+  if (rules.length === 0) {
     return;
   }
 
   for (const m of mutations) {
-    const job = getOutermostMatch(m.target, rule.selector);
-    if (!job) {
-      continue;
-    }
+    for (const root of mutationRoots(m)) {
+      for (const rule of rules) {
+        const element = getOutermostMatch(root, rule.selector);
+        if (!element) {
+          continue;
+        }
+        console.log(`matched selector ${rule.selector}`);
 
-    const id = rule.extractID(job);
-    if (!id) {
-      continue;
-    }
+        const id = rule.extractId(element);
+        if (!id) {
+          continue;
+        }
+        console.log(`extracted id ${id}`);
 
-    updateJob(Number(id), rule.format, job);
+        updateElement(id, rule.send, element);
+      }
+    }
   }
 });
 
-jobObserver.observe(document.body, {
+scanMatchingElements(getUrlPath());
+
+elementObserver.observe(document.body, {
   subtree: true,
   childList: true,
   attributes: true,

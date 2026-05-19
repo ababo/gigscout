@@ -11,24 +11,24 @@ import { getFile } from "./opfs";
 type CompletionParams = Omit<ChatCompletionParams, "messages" | "stream">;
 type EmbeddingParams = Omit<EmbeddingCreateParams, "input">;
 
-interface LLMModelLoadSpec {
+interface LlmModelLoadSpec {
   modelPath: string;
-  options?: LoadLLMModelOptions;
+  options?: LoadLlmModelOptions;
 }
 
-interface LoadLLMModelOptions {
+interface LoadLlmModelOptions {
   loadModelParams?: LoadModelParams;
   completionParams?: CompletionParams;
   wasmPaths?: AssetsPathConfig;
   wllamaConfig?: WllamaConfig;
 }
 
-type LLMRequest =
+type LlmRequest =
   | {
       target: "llm";
       type: "load-models";
-      tokensModel: LLMModelLoadSpec | null;
-      embeddingsModel: LLMModelLoadSpec | null;
+      tokensModel: LlmModelLoadSpec | null;
+      embeddingsModel: LlmModelLoadSpec | null;
     }
   | { target: "llm"; type: "unload-models" }
   | { target: "llm"; type: "are-models-loaded" }
@@ -45,29 +45,29 @@ type LLMRequest =
       params?: EmbeddingParams;
     };
 
-interface LLMModelLoadedState {
+interface LlmModelLoadedState {
   message: boolean;
   embedding: boolean;
 }
 
-type LLMResponse<T> = { ok: true; value: T } | { ok: false; error: string };
+type LlmResponse<T> = { ok: true; value: T } | { ok: false; error: string };
 
 let offscreenDocumentReady: Promise<void> | undefined = isBackgroundContext()
-  ? ensureLLMOffscreenDocument()
+  ? ensureLlmOffscreenDocument()
   : undefined;
 
-let loadedMessageModel: LoadedLLMModels | undefined;
-let loadedEmbeddingModel: LoadedLLMModels | undefined;
+let loadedMessageModel: LoadedLlmModels | undefined;
+let loadedEmbeddingModel: LoadedLlmModels | undefined;
 
 if (isOffscreenContext()) {
-  registerLLMOffscreenMessageHandler();
+  registerLlmOffscreenMessageHandler();
 }
 
 export async function loadModels(
-  tokensModel: LLMModelLoadSpec | null,
-  embeddingsModel: LLMModelLoadSpec | null,
+  tokensModel: LlmModelLoadSpec | null,
+  embeddingsModel: LlmModelLoadSpec | null,
 ): Promise<void> {
-  await requestLLMs<void>({
+  await requestLlms<void>({
     target: "llm",
     type: "load-models",
     tokensModel,
@@ -81,19 +81,19 @@ export async function unloadModels(): Promise<void> {
   }
 
   try {
-    await requestLLMs<void>({ target: "llm", type: "unload-models" });
+    await requestLlms<void>({ target: "llm", type: "unload-models" });
   } finally {
-    await closeLLMOffscreenDocument();
+    await closeLlmOffscreenDocument();
     offscreenDocumentReady = undefined;
   }
 }
 
-export async function isModelLoaded(): Promise<LLMModelLoadedState> {
+export async function isModelLoaded(): Promise<LlmModelLoadedState> {
   if (!offscreenDocumentReady) {
     return { message: false, embedding: false };
   }
 
-  return requestLLMs<LLMModelLoadedState>({
+  return requestLlms<LlmModelLoadedState>({
     target: "llm",
     type: "are-models-loaded",
   });
@@ -103,7 +103,7 @@ export async function generateMessage(
   prompt: string,
   params: CompletionParams = {},
 ): Promise<string> {
-  return requestLLMs<string>({
+  return requestLlms<string>({
     target: "llm",
     type: "generate-message",
     prompt,
@@ -115,7 +115,7 @@ export async function generateEmbedding(
   input: string,
   params: EmbeddingParams = {},
 ): Promise<number[] | string> {
-  return requestLLMs<number[] | string>({
+  return requestLlms<number[] | string>({
     target: "llm",
     type: "generate-embedding",
     input,
@@ -123,13 +123,13 @@ export async function generateEmbedding(
   });
 }
 
-async function requestLLMs<T>(request: LLMRequest): Promise<T> {
-  offscreenDocumentReady ??= ensureLLMOffscreenDocument();
+async function requestLlms<T>(request: LlmRequest): Promise<T> {
+  offscreenDocumentReady ??= ensureLlmOffscreenDocument();
   await offscreenDocumentReady;
 
   const response = (await chrome.runtime.sendMessage(request)) as unknown;
 
-  if (!isLLMResponse<T>(response)) {
+  if (!isLlmResponse<T>(response)) {
     throw new Error("LLM offscreen document returned an invalid response");
   }
 
@@ -140,21 +140,21 @@ async function requestLLMs<T>(request: LLMRequest): Promise<T> {
   return response.value;
 }
 
-function registerLLMOffscreenMessageHandler(): void {
+function registerLlmOffscreenMessageHandler(): void {
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (!isLLMRequest(message)) {
+    if (!isLlmRequest(message)) {
       return false;
     }
 
-    void handleLLMRequest(message).then(sendResponse);
+    void handleLlmRequest(message).then(sendResponse);
 
     return true;
   });
 }
 
-async function handleLLMRequest(
-  request: LLMRequest,
-): Promise<LLMResponse<unknown>> {
+async function handleLlmRequest(
+  request: LlmRequest,
+): Promise<LlmResponse<unknown>> {
   try {
     switch (request.type) {
       case "load-models":
@@ -162,13 +162,13 @@ async function handleLLMRequest(
 
         try {
           loadedMessageModel = request.tokensModel
-            ? await LoadedLLMModels.create(
+            ? await LoadedLlmModels.create(
                 request.tokensModel.modelPath,
                 request.tokensModel.options,
               )
             : undefined;
           loadedEmbeddingModel = request.embeddingsModel
-            ? await LoadedLLMModels.create(
+            ? await LoadedLlmModels.create(
                 request.embeddingsModel.modelPath,
                 request.embeddingsModel.options,
               )
@@ -236,7 +236,7 @@ async function destroyLoadedModels(): Promise<void> {
   loadedEmbeddingModel = undefined;
 }
 
-class LoadedLLMModels {
+class LoadedLlmModels {
   private destroyed = false;
 
   private constructor(
@@ -246,8 +246,8 @@ class LoadedLLMModels {
 
   static async create(
     modelPath: string,
-    options: LoadLLMModelOptions = {},
-  ): Promise<LoadedLLMModels> {
+    options: LoadLlmModelOptions = {},
+  ): Promise<LoadedLlmModels> {
     const modelFile = await getFile(modelPath);
 
     if (!modelFile) {
@@ -264,7 +264,7 @@ class LoadedLLMModels {
 
     await wllama.loadModel([modelFile], options.loadModelParams);
 
-    return new LoadedLLMModels(wllama, options.completionParams ?? {});
+    return new LoadedLlmModels(wllama, options.completionParams ?? {});
   }
 
   async generateMessage(
@@ -317,7 +317,7 @@ class LoadedLLMModels {
   }
 }
 
-async function ensureLLMOffscreenDocument(): Promise<void> {
+async function ensureLlmOffscreenDocument(): Promise<void> {
   const offscreen = chrome.offscreen as unknown as {
     createDocument(options: {
       url: string;
@@ -339,7 +339,7 @@ async function ensureLLMOffscreenDocument(): Promise<void> {
   }
 }
 
-async function closeLLMOffscreenDocument(): Promise<void> {
+async function closeLlmOffscreenDocument(): Promise<void> {
   const offscreen = chrome.offscreen as unknown as {
     closeDocument(): Promise<void>;
   };
@@ -359,7 +359,7 @@ function defaultWasmPaths(): AssetsPathConfig {
   };
 }
 
-function isLLMRequest(value: unknown): value is LLMRequest {
+function isLlmRequest(value: unknown): value is LlmRequest {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -369,7 +369,7 @@ function isLLMRequest(value: unknown): value is LLMRequest {
   );
 }
 
-function isLLMResponse<T>(value: unknown): value is LLMResponse<T> {
+function isLlmResponse<T>(value: unknown): value is LlmResponse<T> {
   return (
     typeof value === "object" &&
     value !== null &&

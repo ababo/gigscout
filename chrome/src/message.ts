@@ -1,5 +1,6 @@
 export enum MessageType {
   JOB = "job",
+  WORK_HISTORY_ITEM = "work_history_item",
 }
 
 export enum JobFormat {
@@ -10,9 +11,19 @@ export enum JobFormat {
   SEARCH_DETAILS = "search_details",
 }
 
-export type Message = {
+export type JobMessage = {
   type: typeof MessageType.JOB;
   id: number;
   format: JobFormat;
   text: string;
 };
+
+export type WorkHistoryItemMessage = {
+  type: typeof MessageType.WORK_HISTORY_ITEM;
+  freelancerId: string | null;
+  jobId: string;
+  isJobHidden: boolean;
+  text: string;
+};
+
+export type Message = JobMessage | WorkHistoryItemMessage;

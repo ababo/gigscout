@@ -1,4 +1,4 @@
-import { MessageType, type Message } from "./message";
+import type { Message } from "./message";
 import {
   generateEmbedding,
   generateMessage,
@@ -11,34 +11,32 @@ console.info("starting gigscout background worker");
 
 const TOKENS_MODEL_NAME = "Qwen3-1.7B-Q4_K_M.gguf";
 const TOKENS_MODEL_PATH = `models/${TOKENS_MODEL_NAME}`;
-const TOKENS_MODEL_URL =
+const TOKENS_MODEL_Url =
   "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf";
 const EMBEDDINGS_MODEL_NAME = "embeddinggemma-300M-qat-Q4_0.gguf";
 const EMBEDDINGS_MODEL_PATH = `models/${EMBEDDINGS_MODEL_NAME}`;
-const EMBEDDINGS_MODEL_URL =
+const EMBEDDINGS_MODEL_Url =
   "https://huggingface.co/ggml-org/embeddinggemma-300M-qat-q4_0-GGUF/resolve/main/embeddinggemma-300M-qat-Q4_0.gguf";
 
 chrome.runtime.onMessage.addListener((msg: Message, sender) => {
-  if (msg.type === MessageType.JOB) {
-    console.debug(
-      `received ${msg.format} job ${msg.id} from tab ${sender.tab?.index}`,
-    );
-  }
+  console.debug(
+    `received from tab ${sender.tab?.index} ${JSON.stringify(msg)}`,
+  );
 });
 
-void runStartupLLMSanityTest();
+void runStartupLlmSanityTest();
 
-async function runStartupLLMSanityTest(): Promise<void> {
+async function runStartupLlmSanityTest(): Promise<void> {
   try {
     await ensureModelAvailable(
       TOKENS_MODEL_NAME,
       TOKENS_MODEL_PATH,
-      TOKENS_MODEL_URL,
+      TOKENS_MODEL_Url,
     );
     await ensureModelAvailable(
       EMBEDDINGS_MODEL_NAME,
       EMBEDDINGS_MODEL_PATH,
-      EMBEDDINGS_MODEL_URL,
+      EMBEDDINGS_MODEL_Url,
     );
     await loadModels(
       {
