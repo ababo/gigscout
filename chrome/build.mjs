@@ -9,7 +9,7 @@ await fs.copy("public", outdir);
 await fs.copy("node_modules/@wllama/wllama/esm/wasm", `${outdir}/wllama`);
 
 await esbuild.build({
-  entryPoints: ["src/background.ts", "src/job-content.ts", "src/llm.ts"],
+  entryPoints: ["src/background.ts", "src/content.ts", "src/llm.ts"],
   bundle: true,
   outdir,
   format: "iife",
