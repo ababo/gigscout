@@ -1,4 +1,4 @@
-import { fnv1aHash, stableStringify } from "./hash";
+import { hashToDecimalString, stableStringify } from "./hash";
 import { JobFormat, MessageType } from "./message";
 import type { Message } from "./message";
 
@@ -7,13 +7,15 @@ console.info("starting gigscout content script");
 type ElementState = {
   element: HTMLElement;
   timer?: number;
-  send: (id: string) => void;
+  send: (key: string) => void;
 };
 
 const elements = new Map<string, ElementState>();
-const sentHashes = new Set<number>();
+const sentHashes = new Set<string>();
 
-const WORK_HISTORY_ELEMENT_PREFIX = "wh:";
+let lastHoveredJobId: string | null = null;
+let lastHoveredWorkFingerprint: string | null = null;
+let lastHoveredWorkElement: HTMLElement | null = null;
 
 function getTextForMessage(
   element: HTMLElement,
@@ -28,11 +30,11 @@ function getTextForMessage(
 }
 
 function updateElement(
-  id: string,
-  send: (id: string) => void,
+  key: string,
+  send: (key: string) => void,
   element: HTMLElement,
 ) {
-  const state = elements.get(id) ?? { element, send };
+  const state = elements.get(key) ?? { element, send };
   state.element = element;
   state.send = send;
 
@@ -41,20 +43,10 @@ function updateElement(
   }
 
   state.timer = window.setTimeout(() => {
-    state.send(id);
+    state.send(key);
   }, 1000);
 
-  elements.set(id, state);
-}
-
-function mutationRoots(mutation: MutationRecord): Node[] {
-  const roots = [mutation.target];
-  for (const node of mutation.addedNodes) {
-    if (node instanceof HTMLElement) {
-      roots.push(node);
-    }
-  }
-  return roots;
+  elements.set(key, state);
 }
 
 function getUrlPath() {
@@ -75,6 +67,11 @@ function getOutermostMatch(node: Node, selector: string): HTMLElement | null {
   }
 
   return result;
+}
+
+function getInnermostMatch(node: Node, selector: string): HTMLElement | null {
+  const el = node instanceof Element ? node : node.parentElement;
+  return (el?.closest(selector) as HTMLElement | null) ?? null;
 }
 
 function extractJobIdFromPath(path: string): string | null {
@@ -104,12 +101,16 @@ function extractFreelancerIdFromWorkItem(item: HTMLElement): string | null {
   return extractJobIdFromPath(link.getAttribute("href") ?? link.href);
 }
 
-function sendToBackground(storageKey: string, msg: Message) {
-  const hash = fnv1aHash(stableStringify(msg as Record<string, unknown>));
-  if (sentHashes.has(hash)) {
-    return;
+function sendMessageToBackground(msg: Message, dedupe = false) {
+  if (dedupe) {
+    const hash = hashToDecimalString(
+      stableStringify(msg as Record<string, unknown>),
+    );
+    if (sentHashes.has(hash)) {
+      return;
+    }
+    sentHashes.add(hash);
   }
-  sentHashes.add(hash);
   console.debug(`sent to background worker ${JSON.stringify(msg)}`);
   chrome.runtime.sendMessage(msg);
 }
@@ -139,11 +140,49 @@ function extractWorkHistoryIds(
   return { jobId, freelancerId, isJobHidden: true };
 }
 
+function extractStartDateFromInnerText(innerText: string): string | null {
+  const match = innerText.match(
+    /\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},\s+\d{4})\s+-\s+/,
+  );
+  return match?.[1] ?? null;
+}
+
+function extractStartDateFromWorkItem(item: HTMLElement): string | null {
+  const dateRange = item.querySelector('[data-test="history-item-date-range"]');
+  const text = dateRange?.textContent?.trim() || item.innerText;
+  return extractStartDateFromInnerText(text);
+}
+
+function workItemFingerprint(item: HTMLElement): string | null {
+  const ids = extractWorkHistoryIds(item);
+  if (!ids) {
+    return null;
+  }
+
+  const input: Record<string, unknown> = {
+    jobId: ids.jobId,
+    freelancerId: ids.freelancerId,
+    isJobHidden: ids.isJobHidden,
+  };
+  if (ids.isJobHidden || ids.freelancerId === null) {
+    const startDate = extractStartDateFromWorkItem(item);
+    if (startDate !== null) {
+      input.startDate = startDate;
+    }
+  }
+
+  const inputStr = stableStringify(input);
+  const hash = hashToDecimalString(inputStr);
+  console.debug(`fingerprint ${hash} components ${inputStr}`);
+  return hash;
+}
+
 type ExtractionRule = {
   match: (path: string) => boolean;
   selector: string;
-  extractId: (element: HTMLElement) => string | null;
-  send: (id: string) => void;
+  extractKey: (element: HTMLElement) => string | null;
+  send: (key: string) => void;
+  jobHover?: true;
 };
 
 const JOB_DETAILS_CONTENT_REMOVAL =
@@ -153,26 +192,29 @@ const JOB_DETAILS_VIEWER_REMOVAL =
   '.client-history-section, [data-test="about-client-location"] span:last-child, [data-test="activity-last-viewed"] .client-activity-value';
 
 function createJobSend(format: JobFormat, removalSelector?: string) {
-  return (id: string) => {
-    const state = elements.get(id);
+  return (key: string) => {
+    const state = elements.get(key);
     if (!state) {
       return;
     }
 
     const text = getTextForMessage(state.element, removalSelector);
 
-    sendToBackground(id, {
-      type: MessageType.JOB,
-      id: Number(id),
-      format,
-      text,
-    });
+    sendMessageToBackground(
+      {
+        type: MessageType.JOB_DISCOVERED,
+        id: key,
+        format,
+        text,
+      },
+      true,
+    );
   };
 }
 
 function createWorkHistorySend() {
-  return (id: string) => {
-    const state = elements.get(id);
+  return (key: string) => {
+    const state = elements.get(key);
     if (!state) {
       return;
     }
@@ -184,13 +226,17 @@ function createWorkHistorySend() {
 
     const text = getTextForMessage(state.element);
 
-    sendToBackground(id, {
-      type: MessageType.WORK_HISTORY_ITEM,
-      jobId: ids.jobId,
-      freelancerId: ids.freelancerId,
-      isJobHidden: ids.isJobHidden,
-      text,
-    });
+    sendMessageToBackground(
+      {
+        type: MessageType.WORK_HISTORY_ITEM_DISCOVERED,
+        fingerprint: key,
+        jobId: ids.jobId,
+        freelancerId: ids.freelancerId,
+        isJobHidden: ids.isJobHidden,
+        text,
+      },
+      true,
+    );
   };
 }
 
@@ -210,6 +256,9 @@ const WORK_HISTORY_PATHS = [
   PATH_JOB_DETAILS_VIEWER,
 ];
 
+const WORK_ITEM_HOVER_SELECTOR =
+  ".extra-jobs-cards .item, .client-history-section .item, .history-item";
+
 function matchesWorkHistoryPath(path: string): boolean {
   return WORK_HISTORY_PATHS.some((pattern) => pattern.test(path));
 }
@@ -218,62 +267,144 @@ const PATH_EXTRACTOR_RULES: ExtractionRule[] = [
   {
     match: (path: string) => path === PATH_BEST_MATCHES,
     selector: "[data-ev-opening_uid]:not(button)",
-    extractId: (job: HTMLElement) => job.getAttribute("data-ev-opening_uid"),
+    extractKey: (job: HTMLElement) => job.getAttribute("data-ev-opening_uid"),
     send: createJobSend(JobFormat.BEST_MATCHES),
+    jobHover: true,
   },
   {
     match: (path: string) => PATH_BEST_MATCHES_DETAILS.test(path),
     selector: ".job-details-content",
-    extractId: (job: HTMLElement) => extractJobIdFromPath(getUrlPath()),
+    extractKey: () => extractJobIdFromPath(getUrlPath()),
     send: createJobSend(
       JobFormat.BEST_MATCHES_DETAILS,
       JOB_DETAILS_CONTENT_REMOVAL,
     ),
+    jobHover: true,
   },
   {
     match: (path: string) => path === PATH_SEARCH_JOBS,
     selector: "[data-ev-job-uid]",
-    extractId: (job: HTMLElement) => job.getAttribute("data-ev-job-uid"),
+    extractKey: (job: HTMLElement) => job.getAttribute("data-ev-job-uid"),
     send: createJobSend(JobFormat.SEARCH),
+    jobHover: true,
   },
   {
     match: (path: string) => PATH_SEARCH_JOBS_DETAILS.test(path),
     selector: ".job-details-content",
-    extractId: (job: HTMLElement) => extractJobIdFromPath(getUrlPath()),
+    extractKey: () => extractJobIdFromPath(getUrlPath()),
     send: createJobSend(JobFormat.SEARCH_DETAILS, JOB_DETAILS_CONTENT_REMOVAL),
+    jobHover: true,
   },
   {
     match: (path: string) => PATH_JOB_DETAILS_VIEWER.test(path),
     selector: ".job-details-viewer-content",
-    extractId: (job: HTMLElement) => extractJobIdFromPath(getUrlPath()),
+    extractKey: () => extractJobIdFromPath(getUrlPath()),
     send: createJobSend(JobFormat.DETAILS, JOB_DETAILS_VIEWER_REMOVAL),
+    jobHover: true,
   },
   {
     match: matchesWorkHistoryPath,
-    selector:
-      ".extra-jobs-cards .item, .client-history-section .item, .history-item",
-    extractId: (item: HTMLElement) => {
-      const ids = extractWorkHistoryIds(item);
-      return ids
-        ? `${WORK_HISTORY_ELEMENT_PREFIX}${ids.jobId}:${ids.freelancerId ?? "null"}`
-        : null;
-    },
+    selector: WORK_ITEM_HOVER_SELECTOR,
+    extractKey: workItemFingerprint,
     send: createWorkHistorySend(),
   },
 ];
 
-function scanMatchingElements(path: string) {
-  const rules = PATH_EXTRACTOR_RULES.filter((r) => r.match(path));
+function rulesForPath(path: string, jobHoverOnly = false): ExtractionRule[] {
+  return PATH_EXTRACTOR_RULES.filter(
+    (r) => r.match(path) && (!jobHoverOnly || r.jobHover),
+  );
+}
+
+function processElementForRules(element: HTMLElement, rules: ExtractionRule[]) {
   for (const rule of rules) {
-    for (const element of document.querySelectorAll<HTMLElement>(
-      rule.selector,
-    )) {
-      const id = rule.extractId(element);
-      if (!id) {
+    for (const match of element.querySelectorAll<HTMLElement>(rule.selector)) {
+      const key = rule.extractKey(match);
+      if (key === null) {
         continue;
       }
-      updateElement(id, rule.send, element);
+      updateElement(key, rule.send, match);
     }
+  }
+}
+
+function scanMatchingElements(path: string) {
+  processElementForRules(document.body, rulesForPath(path));
+}
+
+function clearHoverState() {
+  lastHoveredJobId = null;
+  lastHoveredWorkFingerprint = null;
+  lastHoveredWorkElement = null;
+}
+
+function handlePointerMove(event: PointerEvent) {
+  if (!event.ctrlKey) {
+    clearHoverState();
+    return;
+  }
+
+  const target = event.target;
+  if (!(target instanceof Node)) {
+    clearHoverState();
+    return;
+  }
+
+  const path = getUrlPath();
+
+  if (matchesWorkHistoryPath(path)) {
+    const workEl = getInnermostMatch(target, WORK_ITEM_HOVER_SELECTOR);
+    if (workEl) {
+      if (workEl === lastHoveredWorkElement) {
+        return;
+      }
+      const key = workItemFingerprint(workEl);
+      if (key === null) {
+        return;
+      }
+      lastHoveredWorkElement = workEl;
+      if (lastHoveredWorkFingerprint !== key) {
+        lastHoveredWorkFingerprint = key;
+        lastHoveredJobId = null;
+        sendMessageToBackground({
+          type: MessageType.WORK_HISTORY_ITEM_HOVERED,
+          fingerprint: key,
+        });
+      }
+      return;
+    }
+  }
+
+  const rules = rulesForPath(path, true);
+  for (const rule of rules) {
+    const element = getInnermostMatch(target, rule.selector);
+    if (!element) {
+      continue;
+    }
+
+    const key = rule.extractKey(element);
+    if (key === null) {
+      continue;
+    }
+
+    if (lastHoveredJobId === key) {
+      return;
+    }
+    lastHoveredJobId = key;
+    lastHoveredWorkFingerprint = null;
+    sendMessageToBackground({
+      type: MessageType.JOB_HOVERED,
+      id: key,
+    });
+    return;
+  }
+
+  clearHoverState();
+}
+
+function handleKeyUp(event: KeyboardEvent) {
+  if (event.key === "Control") {
+    clearHoverState();
   }
 }
 
@@ -285,19 +416,23 @@ const elementObserver = new MutationObserver((mutations) => {
   }
 
   for (const m of mutations) {
-    for (const root of mutationRoots(m)) {
-      for (const rule of rules) {
-        const element = getOutermostMatch(root, rule.selector);
-        if (!element) {
-          continue;
-        }
+    for (const rule of rules) {
+      const element = getOutermostMatch(m.target, rule.selector);
+      if (!element) {
+        continue;
+      }
 
-        const id = rule.extractId(element);
-        if (!id) {
-          continue;
-        }
+      const key = rule.extractKey(element);
+      if (key === null) {
+        continue;
+      }
 
-        updateElement(id, rule.send, element);
+      updateElement(key, rule.send, element);
+    }
+
+    for (const node of m.addedNodes) {
+      if (node instanceof HTMLElement) {
+        processElementForRules(node, rules);
       }
     }
   }
@@ -311,3 +446,6 @@ elementObserver.observe(document.body, {
   attributes: true,
   characterData: true,
 });
+
+document.addEventListener("pointermove", handlePointerMove);
+document.addEventListener("keyup", handleKeyUp);

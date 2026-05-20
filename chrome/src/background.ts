@@ -19,9 +19,8 @@ const EMBEDDINGS_MODEL_Url =
   "https://huggingface.co/ggml-org/embeddinggemma-300M-qat-q4_0-GGUF/resolve/main/embeddinggemma-300M-qat-Q4_0.gguf";
 
 chrome.runtime.onMessage.addListener((msg: Message, sender) => {
-  console.debug(
-    `received from tab ${sender.tab?.index} ${JSON.stringify(msg)}`,
-  );
+  const tab = sender.tab?.index ?? "?";
+  console.debug(`received from tab ${tab} ${JSON.stringify(msg)}`);
 });
 
 void runStartupLlmSanityTest();

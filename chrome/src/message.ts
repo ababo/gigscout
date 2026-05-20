@@ -1,6 +1,8 @@
 export enum MessageType {
-  JOB = "job",
-  WORK_HISTORY_ITEM = "work_history_item",
+  JOB_DISCOVERED = "job_discovered",
+  WORK_HISTORY_ITEM_DISCOVERED = "work_history_item_discovered",
+  JOB_HOVERED = "job_hovered",
+  WORK_HISTORY_ITEM_HOVERED = "work_history_item_hovered",
 }
 
 export enum JobFormat {
@@ -11,19 +13,34 @@ export enum JobFormat {
   SEARCH_DETAILS = "search_details",
 }
 
-export type JobMessage = {
-  type: typeof MessageType.JOB;
-  id: number;
+export type JobDiscoveredMessage = {
+  type: typeof MessageType.JOB_DISCOVERED;
+  id: string;
   format: JobFormat;
   text: string;
 };
 
-export type WorkHistoryItemMessage = {
-  type: typeof MessageType.WORK_HISTORY_ITEM;
+export type WorkHistoryItemDiscoveredMessage = {
+  type: typeof MessageType.WORK_HISTORY_ITEM_DISCOVERED;
+  fingerprint: string;
   freelancerId: string | null;
   jobId: string;
   isJobHidden: boolean;
   text: string;
 };
 
-export type Message = JobMessage | WorkHistoryItemMessage;
+export type JobHoveredMessage = {
+  type: typeof MessageType.JOB_HOVERED;
+  id: string;
+};
+
+export type WorkHistoryItemHoveredMessage = {
+  type: typeof MessageType.WORK_HISTORY_ITEM_HOVERED;
+  fingerprint: string;
+};
+
+export type Message =
+  | JobDiscoveredMessage
+  | WorkHistoryItemDiscoveredMessage
+  | JobHoveredMessage
+  | WorkHistoryItemHoveredMessage;
