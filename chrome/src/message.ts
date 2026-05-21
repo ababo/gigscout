@@ -10,7 +10,6 @@ export enum JobFormat {
   BEST_MATCHES_DETAILS = "best_matches_details",
   DETAILS = "details",
   SEARCH = "search",
-  SEARCH_DETAILS = "search_details",
 }
 
 export type JobDiscoveredMessage = {

@@ -14,6 +14,7 @@ const elements = new Map<string, ElementState>();
 const sentHashes = new Set<string>();
 
 let lastHoveredJobId: string | null = null;
+let lastHoveredJobElement: HTMLElement | null = null;
 let lastHoveredWorkFingerprint: string | null = null;
 let lastHoveredWorkElement: HTMLElement | null = null;
 
@@ -33,45 +34,27 @@ function updateElement(
   key: string,
   send: (key: string) => void,
   element: HTMLElement,
+  resetTimer = true,
 ) {
   const state = elements.get(key) ?? { element, send };
   state.element = element;
   state.send = send;
 
-  if (state.timer) {
-    clearTimeout(state.timer);
-  }
+  if (resetTimer) {
+    if (state.timer) {
+      clearTimeout(state.timer);
+    }
 
-  state.timer = window.setTimeout(() => {
-    state.send(key);
-  }, 1000);
+    state.timer = window.setTimeout(() => {
+      state.send(key);
+    }, 1000);
+  }
 
   elements.set(key, state);
 }
 
 function getUrlPath() {
   return window.location.pathname.replace(/\/$/, "");
-}
-
-function getOutermostMatch(node: Node, selector: string): HTMLElement | null {
-  let el: HTMLElement | null =
-    node instanceof HTMLElement ? node : node.parentElement;
-
-  let result: HTMLElement | null = null;
-
-  while (el) {
-    if (el.matches(selector)) {
-      result = el;
-    }
-    el = el.parentElement;
-  }
-
-  return result;
-}
-
-function getInnermostMatch(node: Node, selector: string): HTMLElement | null {
-  const el = node instanceof Element ? node : node.parentElement;
-  return (el?.closest(selector) as HTMLElement | null) ?? null;
 }
 
 function extractJobIdFromPath(path: string): string | null {
@@ -88,6 +71,19 @@ function extractJobIdFromPath(path: string): string | null {
   }
 
   return raw;
+}
+
+function extractJobIdFromJobLinkInput(): string | null {
+  const input = document.querySelector<HTMLInputElement>('#job-link-input');
+  if (!input?.value) {
+    return null;
+  }
+
+  return extractJobIdFromPath(input.value);
+}
+
+function extractJobIdFromPage(): string | null {
+  return extractJobIdFromJobLinkInput() ?? extractJobIdFromPath(getUrlPath());
 }
 
 function extractFreelancerIdFromWorkItem(item: HTMLElement): string | null {
@@ -132,7 +128,7 @@ function extractWorkHistoryIds(
     }
   }
 
-  const jobId = extractJobIdFromPath(getUrlPath());
+  const jobId = extractJobIdFromPage();
   if (!jobId) {
     return null;
   }
@@ -142,7 +138,7 @@ function extractWorkHistoryIds(
 
 function extractStartDateFromInnerText(innerText: string): string | null {
   const match = innerText.match(
-    /\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},\s+\d{4})\s+-\s+/,
+    /\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(?:\d{1,2},\s+)?\d{4})\s+-\s+/,
   );
   return match?.[1] ?? null;
 }
@@ -178,18 +174,12 @@ function workItemFingerprint(item: HTMLElement): string | null {
 }
 
 type ExtractionRule = {
-  match: (path: string) => boolean;
   selector: string;
+  format?: JobFormat;
   extractKey: (element: HTMLElement) => string | null;
   send: (key: string) => void;
-  jobHover?: true;
+  listTile?: true;
 };
-
-const JOB_DETAILS_CONTENT_REMOVAL =
-  '.extra-jobs-cards, [data-test="LocalTime"], [data-qa="client-location"] div span:last-child, li.ca-item:has(#last-viewed) span.value';
-
-const JOB_DETAILS_VIEWER_REMOVAL =
-  '.client-history-section, [data-test="about-client-location"] span:last-child, [data-test="activity-last-viewed"] .client-activity-value';
 
 function createJobSend(format: JobFormat, removalSelector?: string) {
   return (key: string) => {
@@ -240,100 +230,109 @@ function createWorkHistorySend() {
   };
 }
 
-const PATH_BEST_MATCHES = "/nx/find-work/best-matches";
-const PATH_BEST_MATCHES_DETAILS = /^\/nx\/find-work\/best-matches\/details\//;
-const PATH_SEARCH_JOBS = "/nx/search/jobs";
-const PATH_SEARCH_JOBS_DETAILS = /^\/nx\/search\/jobs\/details\//;
-const PATH_JOB_DETAILS_VIEWER = /^\/nx\/s\/job-details-viewer\/jobs\//;
+const workHistoryItemRule: ExtractionRule = {
+  selector: ".extra-jobs-cards .item, .client-history-section .history-item",
+  extractKey: workItemFingerprint,
+  send: createWorkHistorySend(),
+};
 
-const JOB_DETAILS_FORMAT_PATHS = [
-  PATH_BEST_MATCHES_DETAILS,
-  PATH_SEARCH_JOBS_DETAILS,
+const bestMatchesListRule: ExtractionRule = {
+  selector: "[data-ev-opening_uid]:not(button)",
+  format: JobFormat.BEST_MATCHES,
+  extractKey: (job) => job.getAttribute("data-ev-opening_uid"),
+  send: createJobSend(JobFormat.BEST_MATCHES),
+};
+
+const searchListRule: ExtractionRule = {
+  selector: "article.job-tile[data-ev-job-uid]",
+  format: JobFormat.SEARCH,
+  extractKey: (job) => job.getAttribute("data-ev-job-uid"),
+  send: createJobSend(JobFormat.SEARCH),
+  listTile: true,
+};
+
+const jobDetailsContentRule: ExtractionRule = {
+  selector: ".job-details-content",
+  format: JobFormat.BEST_MATCHES_DETAILS,
+  extractKey: () => extractJobIdFromPage(),
+  send: createJobSend(
+    JobFormat.BEST_MATCHES_DETAILS,
+    '.extra-jobs-cards, [data-test="LocalTime"], [data-qa="client-location"] div span:last-child, li.ca-item:has(#last-viewed) span.value',
+  ),
+};
+
+const jobDetailsViewerRule: ExtractionRule = {
+  selector: ".job-details-viewer-content",
+  format: JobFormat.DETAILS,
+  extractKey: () => extractJobIdFromPage(),
+  send: createJobSend(
+    JobFormat.DETAILS,
+    '.client-history-section, [data-test="about-client-location"] span:last-child, [data-test="activity-last-viewed"] .client-activity-value',
+  ),
+};
+
+const EXTRACTION_RULES = [
+  workHistoryItemRule,
+  bestMatchesListRule,
+  searchListRule,
+  jobDetailsContentRule,
+  jobDetailsViewerRule,
 ];
 
-const WORK_HISTORY_PATHS = [
-  ...JOB_DETAILS_FORMAT_PATHS,
-  PATH_JOB_DETAILS_VIEWER,
-];
+function findWinningRule(
+  node: Node,
+): { rule: ExtractionRule; element: HTMLElement } | null {
+  let element: HTMLElement | null =
+    node instanceof HTMLElement ? node : node.parentElement;
 
-const WORK_ITEM_HOVER_SELECTOR =
-  ".extra-jobs-cards .item, .client-history-section .item, .history-item";
-
-function matchesWorkHistoryPath(path: string): boolean {
-  return WORK_HISTORY_PATHS.some((pattern) => pattern.test(path));
-}
-
-const PATH_EXTRACTOR_RULES: ExtractionRule[] = [
-  {
-    match: (path: string) => path === PATH_BEST_MATCHES,
-    selector: "[data-ev-opening_uid]:not(button)",
-    extractKey: (job: HTMLElement) => job.getAttribute("data-ev-opening_uid"),
-    send: createJobSend(JobFormat.BEST_MATCHES),
-    jobHover: true,
-  },
-  {
-    match: (path: string) => PATH_BEST_MATCHES_DETAILS.test(path),
-    selector: ".job-details-content",
-    extractKey: () => extractJobIdFromPath(getUrlPath()),
-    send: createJobSend(
-      JobFormat.BEST_MATCHES_DETAILS,
-      JOB_DETAILS_CONTENT_REMOVAL,
-    ),
-    jobHover: true,
-  },
-  {
-    match: (path: string) => path === PATH_SEARCH_JOBS,
-    selector: "[data-ev-job-uid]",
-    extractKey: (job: HTMLElement) => job.getAttribute("data-ev-job-uid"),
-    send: createJobSend(JobFormat.SEARCH),
-    jobHover: true,
-  },
-  {
-    match: (path: string) => PATH_SEARCH_JOBS_DETAILS.test(path),
-    selector: ".job-details-content",
-    extractKey: () => extractJobIdFromPath(getUrlPath()),
-    send: createJobSend(JobFormat.SEARCH_DETAILS, JOB_DETAILS_CONTENT_REMOVAL),
-    jobHover: true,
-  },
-  {
-    match: (path: string) => PATH_JOB_DETAILS_VIEWER.test(path),
-    selector: ".job-details-viewer-content",
-    extractKey: () => extractJobIdFromPath(getUrlPath()),
-    send: createJobSend(JobFormat.DETAILS, JOB_DETAILS_VIEWER_REMOVAL),
-    jobHover: true,
-  },
-  {
-    match: matchesWorkHistoryPath,
-    selector: WORK_ITEM_HOVER_SELECTOR,
-    extractKey: workItemFingerprint,
-    send: createWorkHistorySend(),
-  },
-];
-
-function rulesForPath(path: string, jobHoverOnly = false): ExtractionRule[] {
-  return PATH_EXTRACTOR_RULES.filter(
-    (r) => r.match(path) && (!jobHoverOnly || r.jobHover),
-  );
-}
-
-function processElementForRules(element: HTMLElement, rules: ExtractionRule[]) {
-  for (const rule of rules) {
-    for (const match of element.querySelectorAll<HTMLElement>(rule.selector)) {
-      const key = rule.extractKey(match);
-      if (key === null) {
-        continue;
+  while (element) {
+    for (const rule of EXTRACTION_RULES) {
+      if (element.matches(rule.selector)) {
+        return { rule, element };
       }
-      updateElement(key, rule.send, match);
+    }
+    element = element.parentElement;
+  }
+
+  return null;
+}
+
+function applyWinningRule(
+  result: { rule: ExtractionRule; element: HTMLElement },
+  resetTimer: boolean,
+) {
+  const key = result.rule.extractKey(result.element);
+  if (key === null) {
+    return;
+  }
+
+  const shouldResetTimer = result.rule.listTile ? resetTimer : true;
+  updateElement(key, result.rule.send, result.element, shouldResetTimer);
+}
+
+function discoverInSubtree(root: HTMLElement) {
+  const rootResult = findWinningRule(root);
+  if (rootResult) {
+    applyWinningRule(rootResult, true);
+  }
+
+  for (const rule of EXTRACTION_RULES) {
+    for (const element of root.querySelectorAll<HTMLElement>(rule.selector)) {
+      const result = findWinningRule(element);
+      if (result) {
+        applyWinningRule(result, true);
+      }
     }
   }
 }
 
-function scanMatchingElements(path: string) {
-  processElementForRules(document.body, rulesForPath(path));
+function initialScan() {
+  discoverInSubtree(document.body);
 }
 
 function clearHoverState() {
   lastHoveredJobId = null;
+  lastHoveredJobElement = null;
   lastHoveredWorkFingerprint = null;
   lastHoveredWorkElement = null;
 }
@@ -350,48 +349,30 @@ function handlePointerMove(event: PointerEvent) {
     return;
   }
 
-  const path = getUrlPath();
-
-  if (matchesWorkHistoryPath(path)) {
-    const workEl = getInnermostMatch(target, WORK_ITEM_HOVER_SELECTOR);
-    if (workEl) {
-      if (workEl === lastHoveredWorkElement) {
-        return;
-      }
-      const key = workItemFingerprint(workEl);
-      if (key === null) {
-        return;
-      }
-      lastHoveredWorkElement = workEl;
-      if (lastHoveredWorkFingerprint !== key) {
-        lastHoveredWorkFingerprint = key;
-        lastHoveredJobId = null;
-        sendMessageToBackground({
-          type: MessageType.WORK_HISTORY_ITEM_HOVERED,
-          fingerprint: key,
-        });
-      }
-      return;
-    }
+  const result = findWinningRule(target);
+  if (!result) {
+    clearHoverState();
+    return;
   }
 
-  const rules = rulesForPath(path, true);
-  for (const rule of rules) {
-    const element = getInnermostMatch(target, rule.selector);
-    if (!element) {
-      continue;
-    }
+  const { rule, element } = result;
 
+  if (rule.format !== undefined) {
+    if (element === lastHoveredJobElement) {
+      return;
+    }
     const key = rule.extractKey(element);
     if (key === null) {
-      continue;
+      clearHoverState();
+      return;
     }
-
+    lastHoveredJobElement = element;
     if (lastHoveredJobId === key) {
       return;
     }
     lastHoveredJobId = key;
     lastHoveredWorkFingerprint = null;
+    lastHoveredWorkElement = null;
     sendMessageToBackground({
       type: MessageType.JOB_HOVERED,
       id: key,
@@ -399,7 +380,23 @@ function handlePointerMove(event: PointerEvent) {
     return;
   }
 
-  clearHoverState();
+  if (element === lastHoveredWorkElement) {
+    return;
+  }
+  const key = rule.extractKey(element);
+  if (key === null) {
+    clearHoverState();
+    return;
+  }
+  lastHoveredWorkElement = element;
+  if (lastHoveredWorkFingerprint !== key) {
+    lastHoveredWorkFingerprint = key;
+    lastHoveredJobId = null;
+    sendMessageToBackground({
+      type: MessageType.WORK_HISTORY_ITEM_HOVERED,
+      fingerprint: key,
+    });
+  }
 }
 
 function handleKeyUp(event: KeyboardEvent) {
@@ -409,36 +406,23 @@ function handleKeyUp(event: KeyboardEvent) {
 }
 
 const elementObserver = new MutationObserver((mutations) => {
-  const path = getUrlPath();
-  const rules = PATH_EXTRACTOR_RULES.filter((r) => r.match(path));
-  if (rules.length === 0) {
-    return;
-  }
+  for (const mutation of mutations) {
+    const resetTimer = mutation.type === "childList";
 
-  for (const m of mutations) {
-    for (const rule of rules) {
-      const element = getOutermostMatch(m.target, rule.selector);
-      if (!element) {
-        continue;
-      }
-
-      const key = rule.extractKey(element);
-      if (key === null) {
-        continue;
-      }
-
-      updateElement(key, rule.send, element);
+    const targetResult = findWinningRule(mutation.target);
+    if (targetResult) {
+      applyWinningRule(targetResult, resetTimer);
     }
 
-    for (const node of m.addedNodes) {
+    for (const node of mutation.addedNodes) {
       if (node instanceof HTMLElement) {
-        processElementForRules(node, rules);
+        discoverInSubtree(node);
       }
     }
   }
 });
 
-scanMatchingElements(getUrlPath());
+initialScan();
 
 elementObserver.observe(document.body, {
   subtree: true,
