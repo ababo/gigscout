@@ -17,6 +17,8 @@ let lastHoveredJobId: string | null = null;
 let lastHoveredJobElement: HTMLElement | null = null;
 let lastHoveredWorkFingerprint: string | null = null;
 let lastHoveredWorkElement: HTMLElement | null = null;
+let lastHoveredOtherJobFingerprint: string | null = null;
+let lastHoveredOtherJobElement: HTMLElement | null = null;
 
 function getTextForMessage(
   element: HTMLElement,
@@ -173,9 +175,48 @@ function workItemFingerprint(item: HTMLElement): string | null {
   return hash;
 }
 
+function extractOtherJobItemIds(
+  item: HTMLElement,
+): { srcJobId: string; dstJobId: string } | null {
+  const srcJobId = extractJobIdFromPage();
+  if (!srcJobId) {
+    return null;
+  }
+
+  const link = item.querySelector<HTMLAnchorElement>('a[href*="/jobs/~"]');
+  if (!link) {
+    return null;
+  }
+
+  const dstJobId = extractJobIdFromPath(
+    link.getAttribute("href") ?? link.href,
+  );
+  if (!dstJobId) {
+    return null;
+  }
+
+  return { srcJobId, dstJobId };
+}
+
+function otherJobItemFingerprint(item: HTMLElement): string | null {
+  const ids = extractOtherJobItemIds(item);
+  if (!ids) {
+    return null;
+  }
+
+  const inputStr = stableStringify({
+    srcJobId: ids.srcJobId,
+    dstJobId: ids.dstJobId,
+  });
+  const hash = hashToDecimalString(inputStr);
+  console.debug(`other job item fingerprint ${hash} components ${inputStr}`);
+  return hash;
+}
+
 type ExtractionRule = {
   selector: string;
   format?: JobFormat;
+  itemKind?: "work_history" | "other_job_item";
   extractKey: (element: HTMLElement) => string | null;
   send: (key: string) => void;
   listTile?: true;
@@ -230,10 +271,44 @@ function createWorkHistorySend() {
   };
 }
 
+function createOtherJobItemSend() {
+  return (key: string) => {
+    const state = elements.get(key);
+    if (!state) {
+      return;
+    }
+
+    const ids = extractOtherJobItemIds(state.element);
+    if (!ids) {
+      return;
+    }
+
+    const text = getTextForMessage(state.element);
+
+    sendMessageToBackground(
+      {
+        type: MessageType.OTHER_JOB_ITEM_DISCOVERED,
+        srcJobId: ids.srcJobId,
+        dstJobId: ids.dstJobId,
+        text,
+      },
+      true,
+    );
+  };
+}
+
 const workHistoryItemRule: ExtractionRule = {
   selector: ".extra-jobs-cards .item, .client-history-section .history-item",
+  itemKind: "work_history",
   extractKey: workItemFingerprint,
   send: createWorkHistorySend(),
+};
+
+const otherJobItemRule: ExtractionRule = {
+  selector: ".other-jobs li, .other-open-jobs li",
+  itemKind: "other_job_item",
+  extractKey: otherJobItemFingerprint,
+  send: createOtherJobItemSend(),
 };
 
 const bestMatchesListRule: ExtractionRule = {
@@ -257,7 +332,7 @@ const jobDetailsContentRule: ExtractionRule = {
   extractKey: () => extractJobIdFromPage(),
   send: createJobSend(
     JobFormat.BEST_MATCHES_DETAILS,
-    '.extra-jobs-cards, [data-test="LocalTime"], [data-qa="client-location"] div span:last-child, li.ca-item:has(#last-viewed) span.value',
+    '.extra-jobs-cards, .other-jobs, .other-open-jobs, [data-test="LocalTime"], [data-qa="client-location"] div span:last-child, li.ca-item:has(#last-viewed) span.value',
   ),
 };
 
@@ -267,12 +342,13 @@ const jobDetailsViewerRule: ExtractionRule = {
   extractKey: () => extractJobIdFromPage(),
   send: createJobSend(
     JobFormat.DETAILS,
-    '.client-history-section, [data-test="about-client-location"] span:last-child, [data-test="activity-last-viewed"] .client-activity-value',
+    '.client-history-section, .other-jobs, .other-open-jobs, [data-test="about-client-location"] span:last-child, [data-test="activity-last-viewed"] .client-activity-value',
   ),
 };
 
 const EXTRACTION_RULES = [
   workHistoryItemRule,
+  otherJobItemRule,
   bestMatchesListRule,
   searchListRule,
   jobDetailsContentRule,
@@ -335,6 +411,8 @@ function clearHoverState() {
   lastHoveredJobElement = null;
   lastHoveredWorkFingerprint = null;
   lastHoveredWorkElement = null;
+  lastHoveredOtherJobFingerprint = null;
+  lastHoveredOtherJobElement = null;
 }
 
 function handlePointerMove(event: PointerEvent) {
@@ -373,9 +451,42 @@ function handlePointerMove(event: PointerEvent) {
     lastHoveredJobId = key;
     lastHoveredWorkFingerprint = null;
     lastHoveredWorkElement = null;
+    lastHoveredOtherJobFingerprint = null;
+    lastHoveredOtherJobElement = null;
     sendMessageToBackground({
       type: MessageType.JOB_HOVERED,
       id: key,
+    });
+    return;
+  }
+
+  if (rule.itemKind === "other_job_item") {
+    if (element === lastHoveredOtherJobElement) {
+      return;
+    }
+    const key = rule.extractKey(element);
+    if (key === null) {
+      clearHoverState();
+      return;
+    }
+    const ids = extractOtherJobItemIds(element);
+    if (!ids) {
+      clearHoverState();
+      return;
+    }
+    lastHoveredOtherJobElement = element;
+    if (lastHoveredOtherJobFingerprint === key) {
+      return;
+    }
+    lastHoveredOtherJobFingerprint = key;
+    lastHoveredJobId = null;
+    lastHoveredJobElement = null;
+    lastHoveredWorkFingerprint = null;
+    lastHoveredWorkElement = null;
+    sendMessageToBackground({
+      type: MessageType.OTHER_JOB_ITEM_HOVERED,
+      srcJobId: ids.srcJobId,
+      dstJobId: ids.dstJobId,
     });
     return;
   }
@@ -392,6 +503,9 @@ function handlePointerMove(event: PointerEvent) {
   if (lastHoveredWorkFingerprint !== key) {
     lastHoveredWorkFingerprint = key;
     lastHoveredJobId = null;
+    lastHoveredJobElement = null;
+    lastHoveredOtherJobFingerprint = null;
+    lastHoveredOtherJobElement = null;
     sendMessageToBackground({
       type: MessageType.WORK_HISTORY_ITEM_HOVERED,
       fingerprint: key,
