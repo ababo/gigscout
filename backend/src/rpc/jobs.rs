@@ -4,6 +4,7 @@ use jsonrpsee::{
     core::{RpcResult, async_trait},
     proc_macros::rpc,
 };
+use log::{debug, info};
 use serde_json::Value;
 
 #[rpc(server, namespace = "job", namespace_separator = ".")]
@@ -18,14 +19,20 @@ pub(crate) trait JobsApi {
 #[async_trait]
 impl JobsApiServer for RpcState {
     async fn add_job(&self, id: String, observed_data: Value) -> RpcResult<db::Job> {
-        db::add_job(&self.pool, &id, observed_data)
+        let job = db::add_job(&self.pool, &id, observed_data)
             .await
-            .map_err(error::database_error)
+            .map_err(error::database_error)?;
+
+        info!("job.add id={id}");
+        Ok(job)
     }
 
     async fn get_job(&self, id: String) -> RpcResult<Option<db::Job>> {
-        db::get_job(&self.pool, &id)
+        let job = db::get_job(&self.pool, &id)
             .await
-            .map_err(error::database_error)
+            .map_err(error::database_error)?;
+
+        debug!("job.get id={id} found={}", job.is_some());
+        Ok(job)
     }
 }

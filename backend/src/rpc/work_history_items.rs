@@ -4,6 +4,7 @@ use jsonrpsee::{
     core::{RpcResult, async_trait},
     proc_macros::rpc,
 };
+use log::{debug, info};
 use serde_json::Value;
 
 #[rpc(server, namespace = "workHistoryItem", namespace_separator = ".")]
@@ -35,7 +36,7 @@ impl WorkHistoryItemsApiServer for RpcState {
         is_job_hidden: bool,
         observed_data: Value,
     ) -> RpcResult<db::WorkHistoryItem> {
-        db::add_work_history_item(
+        let item = db::add_work_history_item(
             &self.pool,
             fingerprint,
             &job,
@@ -44,15 +45,24 @@ impl WorkHistoryItemsApiServer for RpcState {
             observed_data,
         )
         .await
-        .map_err(error::database_error)
+        .map_err(error::database_error)?;
+
+        info!("workHistoryItem.add fingerprint={fingerprint} job={job}");
+        Ok(item)
     }
 
     async fn get_work_history_item(
         &self,
         fingerprint: Fingerprint,
     ) -> RpcResult<Option<db::WorkHistoryItem>> {
-        db::get_work_history_item(&self.pool, fingerprint)
+        let item = db::get_work_history_item(&self.pool, fingerprint)
             .await
-            .map_err(error::database_error)
+            .map_err(error::database_error)?;
+
+        debug!(
+            "workHistoryItem.get fingerprint={fingerprint} found={}",
+            item.is_some()
+        );
+        Ok(item)
     }
 }

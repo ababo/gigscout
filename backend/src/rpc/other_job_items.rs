@@ -4,6 +4,7 @@ use jsonrpsee::{
     core::{RpcResult, async_trait},
     proc_macros::rpc,
 };
+use log::{debug, info};
 
 #[rpc(server, namespace = "otherJobItem", namespace_separator = ".")]
 pub(crate) trait OtherJobItemsApi {
@@ -22,8 +23,16 @@ impl OtherJobItemsApiServer for RpcState {
         src_job_id: String,
         dst_job_id: String,
     ) -> RpcResult<()> {
-        db::add_other_job_relation(&self.pool, &src_job_id, &dst_job_id)
+        let modified = db::add_other_job_relation(&self.pool, &src_job_id, &dst_job_id)
             .await
-            .map_err(error::database_error)
+            .map_err(error::database_error)?;
+
+        if modified {
+            info!("otherJobItem.addRelation src={src_job_id} dst={dst_job_id}");
+        } else {
+            debug!("otherJobItem.addRelation src={src_job_id} dst={dst_job_id}");
+        }
+
+        Ok(())
     }
 }

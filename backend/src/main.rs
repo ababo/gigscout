@@ -5,6 +5,7 @@ mod types;
 pub use types::Fingerprint;
 
 use jsonrpsee::server::ServerBuilder;
+use log::info;
 use sqlx::{migrate::Migrator, postgres::PgPoolOptions};
 use std::env;
 use std::net::SocketAddr;
@@ -12,6 +13,8 @@ use std::path::Path;
 
 #[tokio::main]
 async fn main() {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+
     let database_url = env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let pool = PgPoolOptions::new()
         .max_connections(5)
@@ -38,7 +41,7 @@ async fn main() {
         .local_addr()
         .expect("failed to read JSON-RPC server address");
 
-    println!("JSON-RPC HTTP and WS listening on {local_addr}");
+    info!("JSON-RPC HTTP and WS listening on {local_addr}");
     let handle = server.start(rpc::module(pool));
     handle.stopped().await;
 }

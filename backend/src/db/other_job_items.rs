@@ -4,17 +4,21 @@ pub async fn add_other_job_relation(
     pool: &PgPool,
     src_job_id: &str,
     dst_job_id: &str,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
+    let mut modified = false;
     let mut tx = pool.begin().await?;
 
-    ensure_root(&mut tx, src_job_id).await?;
-    ensure_root(&mut tx, dst_job_id).await?;
+    modified |= ensure_root(&mut tx, src_job_id).await?;
+    modified |= ensure_root(&mut tx, dst_job_id).await?;
 
-    let root_src = find(&mut tx, src_job_id).await?;
-    let root_dst = find(&mut tx, dst_job_id).await?;
+    let (root_src, find_modified_src) = find(&mut tx, src_job_id).await?;
+    modified |= find_modified_src;
+
+    let (root_dst, find_modified_dst) = find(&mut tx, dst_job_id).await?;
+    modified |= find_modified_dst;
 
     if root_src != root_dst {
-        sqlx::query(
+        let result = sqlx::query(
             r#"
             UPDATE other_job_items
             SET parent_job_id = $1
@@ -25,17 +29,18 @@ pub async fn add_other_job_relation(
         .bind(&root_src)
         .execute(&mut *tx)
         .await?;
+        modified |= result.rows_affected() > 0;
     }
 
     tx.commit().await?;
-    Ok(())
+    Ok(modified)
 }
 
 async fn ensure_root(
     tx: &mut Transaction<'_, Postgres>,
     job_id: &str,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
         r#"
         INSERT INTO other_job_items (job_id, parent_job_id)
         VALUES ($1, $1)
@@ -46,15 +51,16 @@ async fn ensure_root(
     .execute(&mut **tx)
     .await?;
 
-    Ok(())
+    Ok(result.rows_affected() > 0)
 }
 
 async fn find(
     tx: &mut Transaction<'_, Postgres>,
     job_id: &str,
-) -> Result<String, sqlx::Error> {
+) -> Result<(String, bool), sqlx::Error> {
     let mut current = job_id.to_string();
     let mut path: Vec<String> = Vec::new();
+    let mut modified = false;
 
     loop {
         let row: (String, String) = sqlx::query_as(
@@ -70,7 +76,7 @@ async fn find(
 
         if row.0 == row.1 {
             for node in path {
-                sqlx::query(
+                let result = sqlx::query(
                     r#"
                     UPDATE other_job_items
                     SET parent_job_id = $1
@@ -81,9 +87,10 @@ async fn find(
                 .bind(&node)
                 .execute(&mut **tx)
                 .await?;
+                modified |= result.rows_affected() > 0;
             }
 
-            return Ok(current);
+            return Ok((current, modified));
         }
 
         path.push(current);
