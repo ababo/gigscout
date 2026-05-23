@@ -23,6 +23,13 @@ interface LoadLlmModelOptions {
   wllamaConfig?: WllamaConfig;
 }
 
+type LlmProgressMessage = {
+  target: "llm";
+  type: "progress";
+  tokens: number;
+  done?: boolean;
+};
+
 type LlmRequest =
   | {
       target: "llm";
@@ -31,6 +38,7 @@ type LlmRequest =
       embeddingsModel: LlmModelLoadSpec | null;
     }
   | { target: "llm"; type: "unload-models" }
+  | { target: "llm"; type: "ping" }
   | { target: "llm"; type: "are-models-loaded" }
   | {
       target: "llm";
@@ -58,10 +66,13 @@ let offscreenDocumentReady: Promise<void> | undefined = isBackgroundContext()
 
 let loadedMessageModel: LoadedLlmModels | undefined;
 let loadedEmbeddingModel: LoadedLlmModels | undefined;
+let llmOperationQueue: Promise<unknown> = Promise.resolve();
 
 if (isOffscreenContext()) {
   registerLlmOffscreenMessageHandler();
 }
+
+export { isLlmProgressMessage };
 
 export async function loadModels(
   tokensModel: LlmModelLoadSpec | null,
@@ -123,9 +134,15 @@ export async function generateEmbedding(
   });
 }
 
+export function resolveLlmThreadCount(): number {
+  const cpus = globalThis.navigator.hardwareConcurrency ?? 4;
+  return Math.max(1, cpus - 1);
+}
+
 async function requestLlms<T>(request: LlmRequest): Promise<T> {
   offscreenDocumentReady ??= ensureLlmOffscreenDocument();
   await offscreenDocumentReady;
+  await waitForOffscreenRuntimeReady();
 
   const response = (await chrome.runtime.sendMessage(request)) as unknown;
 
@@ -137,7 +154,34 @@ async function requestLlms<T>(request: LlmRequest): Promise<T> {
     throw new Error(response.error);
   }
 
-  return response.value;
+  return response.value as T;
+}
+
+async function waitForOffscreenRuntimeReady(): Promise<void> {
+  const deadlineMs = Date.now() + 30_000;
+
+  while (Date.now() < deadlineMs) {
+    try {
+      const response = (await chrome.runtime.sendMessage({
+        target: "llm",
+        type: "ping",
+      })) as unknown;
+
+      if (
+        isLlmResponse<"pong">(response) &&
+        response.ok &&
+        response.value === "pong"
+      ) {
+        return;
+      }
+    } catch {
+      // offscreen script is still starting
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  throw new Error("LLM offscreen runtime is not ready");
 }
 
 function registerLlmOffscreenMessageHandler(): void {
@@ -146,10 +190,19 @@ function registerLlmOffscreenMessageHandler(): void {
       return false;
     }
 
-    void handleLlmRequest(message).then(sendResponse);
+    void enqueueLlmOperation(() => handleLlmRequest(message)).then(sendResponse);
 
     return true;
   });
+}
+
+function enqueueLlmOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const next = llmOperationQueue.then(operation, operation);
+  llmOperationQueue = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
 }
 
 async function handleLlmRequest(
@@ -157,25 +210,24 @@ async function handleLlmRequest(
 ): Promise<LlmResponse<unknown>> {
   try {
     switch (request.type) {
-      case "load-models":
-        await destroyLoadedModels();
+      case "ping":
+        return { ok: true, value: "pong" };
 
-        try {
-          loadedMessageModel = request.tokensModel
-            ? await LoadedLlmModels.create(
-                request.tokensModel.modelPath,
-                request.tokensModel.options,
-              )
-            : undefined;
-          loadedEmbeddingModel = request.embeddingsModel
-            ? await LoadedLlmModels.create(
-                request.embeddingsModel.modelPath,
-                request.embeddingsModel.options,
-              )
-            : undefined;
-        } catch (error) {
-          await destroyLoadedModels();
-          throw error;
+      case "load-models":
+        if (request.tokensModel) {
+          await loadedMessageModel?.destroy();
+          loadedMessageModel = await LoadedLlmModels.create(
+            request.tokensModel.modelPath,
+            request.tokensModel.options,
+          );
+        }
+
+        if (request.embeddingsModel) {
+          await loadedEmbeddingModel?.destroy();
+          loadedEmbeddingModel = await LoadedLlmModels.create(
+            request.embeddingsModel.modelPath,
+            request.embeddingsModel.options,
+          );
         }
 
         return { ok: true, value: undefined };
@@ -197,6 +249,10 @@ async function handleLlmRequest(
         if (!loadedMessageModel) {
           throw new Error("LLM message model is not loaded");
         }
+
+        console.info(
+          `offscreen LLM generate-message started (${request.prompt.length} chars)`,
+        );
 
         return {
           ok: true,
@@ -242,6 +298,8 @@ class LoadedLlmModels {
   private constructor(
     private readonly wllama: Wllama,
     private readonly completionParams: CompletionParams,
+    private readonly modelPath: string,
+    private readonly loadModelParams: LoadModelParams | undefined,
   ) {}
 
   static async create(
@@ -264,7 +322,12 @@ class LoadedLlmModels {
 
     await wllama.loadModel([modelFile], options.loadModelParams);
 
-    return new LoadedLlmModels(wllama, options.completionParams ?? {});
+    return new LoadedLlmModels(
+      wllama,
+      options.completionParams ?? {},
+      modelPath,
+      options.loadModelParams,
+    );
   }
 
   async generateMessage(
@@ -273,13 +336,41 @@ class LoadedLlmModels {
   ): Promise<string> {
     this.assertAlive();
 
-    const response = await this.wllama.createChatCompletion({
+    reportLlmProgress(0);
+
+    const stream = await this.wllama.createChatCompletion({
       messages: [{ role: "user", content: prompt }],
+      stream: true,
+      onData: () => {},
       ...this.completionParams,
       ...params,
     });
 
-    return response.choices[0]?.message.content?.trim() ?? "";
+    let result = "";
+    let chunks = 0;
+
+    for await (const chunk of stream) {
+      const delta = chunk.choices[0]?.delta?.content ?? "";
+      if (delta.length === 0) {
+        continue;
+      }
+
+      result += delta;
+      chunks += 1;
+
+      if (chunks === 1 || chunks % 32 === 0) {
+        reportLlmProgress(chunks);
+      }
+    }
+
+    reportLlmProgress(chunks, true);
+
+    if (result.length === 0) {
+      throw new Error("LLM message model returned no content");
+    }
+
+    await this.resetContext();
+    return result.trim();
   }
 
   async generateEmbedding(
@@ -298,6 +389,7 @@ class LoadedLlmModels {
       throw new Error("LLM embedding model returned no embedding");
     }
 
+    await this.resetContext();
     return embedding;
   }
 
@@ -308,6 +400,18 @@ class LoadedLlmModels {
 
     this.destroyed = true;
     await this.wllama.exit();
+  }
+
+  private async resetContext(): Promise<void> {
+    this.assertAlive();
+
+    const modelFile = await getFile(this.modelPath);
+    if (!modelFile) {
+      throw new Error(`Model file ${this.modelPath} was not found in OPFS`);
+    }
+
+    await this.wllama.exit();
+    await this.wllama.loadModel([modelFile], this.loadModelParams);
   }
 
   private assertAlive(): void {
@@ -359,6 +463,34 @@ function defaultWasmPaths(): AssetsPathConfig {
   };
 }
 
+function reportLlmProgress(tokens: number, done = false): void {
+  if (!isOffscreenContext()) {
+    return;
+  }
+
+  const message: LlmProgressMessage = {
+    target: "llm",
+    type: "progress",
+    tokens,
+    ...(done ? { done: true } : {}),
+  };
+
+  void chrome.runtime.sendMessage(message);
+}
+
+function isLlmProgressMessage(msg: unknown): msg is LlmProgressMessage {
+  return (
+    typeof msg === "object" &&
+    msg !== null &&
+    "target" in msg &&
+    msg.target === "llm" &&
+    "type" in msg &&
+    msg.type === "progress" &&
+    "tokens" in msg &&
+    typeof msg.tokens === "number"
+  );
+}
+
 function isLlmRequest(value: unknown): value is LlmRequest {
   return (
     typeof value === "object" &&
@@ -370,12 +502,16 @@ function isLlmRequest(value: unknown): value is LlmRequest {
 }
 
 function isLlmResponse<T>(value: unknown): value is LlmResponse<T> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "ok" in value &&
-    typeof value.ok === "boolean"
-  );
+  if (typeof value !== "object" || value === null || !("ok" in value)) {
+    return false;
+  }
+
+  if (typeof value.ok !== "boolean") {
+    return false;
+  }
+
+  // JSON messaging drops undefined `value`, so void successes arrive as `{ ok: true }`.
+  return value.ok ? true : "error" in value;
 }
 
 function isBackgroundContext(): boolean {
@@ -385,7 +521,7 @@ function isBackgroundContext(): boolean {
 function isOffscreenContext(): boolean {
   return (
     typeof document !== "undefined" &&
-    globalThis.location.pathname.endsWith("/llm.html")
+    globalThis.location.href.includes("llm.html")
   );
 }
 

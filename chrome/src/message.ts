@@ -60,3 +60,15 @@ export type Message =
   | JobHoveredMessage
   | WorkHistoryItemHoveredMessage
   | OtherJobItemHoveredMessage;
+
+const CONTENT_MESSAGE_TYPES = new Set<string>(Object.values(MessageType));
+
+export function isContentMessage(msg: unknown): msg is Message {
+  return (
+    typeof msg === "object" &&
+    msg !== null &&
+    "type" in msg &&
+    typeof msg.type === "string" &&
+    CONTENT_MESSAGE_TYPES.has(msg.type)
+  );
+}

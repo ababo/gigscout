@@ -1,33 +1,39 @@
+import { format } from "./format";
 import { JsonRpcClient } from "./json-rpc-client";
+import {
+  generateEmbedding,
+  generateMessage,
+  isLlmProgressMessage,
+  isModelLoaded,
+  loadModels,
+  resolveLlmThreadCount,
+  unloadModels,
+} from "./llm";
 import {
   JobFormat,
   MessageType,
+  isContentMessage,
   type JobDiscoveredMessage,
   type Message,
   type OtherJobItemDiscoveredMessage,
   type WorkHistoryItemDiscoveredMessage,
 } from "./message";
-import {
-  generateEmbedding,
-  generateMessage,
-  loadModels,
-  unloadModels,
-} from "./llm";
 import { createDirectory, downloadFile, getFile } from "./opfs";
-import { getBackendUrl } from "./storage";
+import jobPrompt from "./prompts/job_extraction.txt?raw";
+import {
+  getBackendUrl,
+  getLlmConfig,
+  getLlmDeallocationDelayMs,
+} from "./storage";
 
 console.info("starting gigscout background worker");
 
-const TOKENS_MODEL_NAME = "Qwen3-1.7B-Q4_K_M.gguf";
-const TOKENS_MODEL_PATH = `models/${TOKENS_MODEL_NAME}`;
-const TOKENS_MODEL_Url =
-  "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf";
-const EMBEDDINGS_MODEL_NAME = "embeddinggemma-300M-qat-Q4_0.gguf";
-const EMBEDDINGS_MODEL_PATH = `models/${EMBEDDINGS_MODEL_NAME}`;
-const EMBEDDINGS_MODEL_Url =
-  "https://huggingface.co/ggml-org/embeddinggemma-300M-qat-q4_0-GGUF/resolve/main/embeddinggemma-300M-qat-Q4_0.gguf";
-
 let rpcClientReady: Promise<JsonRpcClient>;
+let llmModelFilesLoading: Promise<void> | undefined;
+let llmModelsLoading: Promise<void> | undefined;
+let llmDeallocationTimer: ReturnType<typeof setTimeout> | undefined;
+let llmDeallocationScheduleId = 0;
+const extractionsInFlight = new Set<string>();
 
 void startBackgroundWorker();
 
@@ -39,7 +45,10 @@ async function startBackgroundWorker(): Promise<void> {
   });
 
   await rpcClientReady;
-  void runStartupLlmSanityTest();
+
+  void ensureModelFilesAvailable().catch((error: unknown) => {
+    console.error("failed to download LLM model files at startup", error);
+  });
 }
 
 function isDetailJobFormat(format: JobDiscoveredMessage["format"]): boolean {
@@ -48,7 +57,22 @@ function isDetailJobFormat(format: JobDiscoveredMessage["format"]): boolean {
   );
 }
 
-chrome.runtime.onMessage.addListener((msg: Message, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (isLlmProgressMessage(msg)) {
+    if (msg.done) {
+      console.info(`LLM streaming finished (${msg.tokens} chunks)`);
+    } else if (msg.tokens === 0) {
+      console.info("LLM streaming started");
+    } else {
+      console.info(`LLM streaming progress (${msg.tokens} chunks)`);
+    }
+    return false;
+  }
+
+  if (!isContentMessage(msg)) {
+    return false;
+  }
+
   const tab = sender.tab?.index ?? "?";
   console.debug(`received from tab ${tab} ${JSON.stringify(msg)}`);
 
@@ -88,7 +112,7 @@ async function handleJobDiscovered(msg: JobDiscoveredMessage): Promise<void> {
   try {
     const job = await rpcClient.request<unknown>("job.get", { id: msg.id });
     if (job == null) {
-      extractJob(msg);
+      await extractJob(msg);
       return;
     }
 
@@ -102,10 +126,7 @@ async function handleWorkHistoryItemDiscovered(
   msg: WorkHistoryItemDiscoveredMessage,
 ): Promise<void> {
   if (typeof msg.fingerprint !== "string") {
-    console.error(
-      "work history fingerprint must be a string",
-      msg.fingerprint,
-    );
+    console.error("work history fingerprint must be a string", msg.fingerprint);
     return;
   }
 
@@ -119,10 +140,7 @@ async function handleWorkHistoryItemDiscovered(
       extractWorkHistoryItem(msg);
     }
   } catch (error) {
-    console.error(
-      `failed to get work history item ${msg.fingerprint}`,
-      error,
-    );
+    console.error(`failed to get work history item ${msg.fingerprint}`, error);
   }
 }
 
@@ -144,8 +162,28 @@ async function handleOtherJobItemDiscovered(
   }
 }
 
-function extractJob(msg: JobDiscoveredMessage): void {
+async function extractJob(msg: JobDiscoveredMessage): Promise<void> {
+  if (extractionsInFlight.has(msg.id)) {
+    console.debug(`job ${msg.id} extraction already in flight, skipping`);
+    return;
+  }
+
+  extractionsInFlight.add(msg.id);
   console.info(`job ${msg.id} is going to be extracted using LLM`);
+
+  try {
+    const prompt = format(jobPrompt, {
+      now: new Date().toISOString(),
+      text: msg.text,
+    });
+    console.debug(`job ${msg.id} extraction prompt:\n${prompt}`);
+    const result = await generateTokens(prompt);
+    console.info(`job ${msg.id} extraction result: ${result}`);
+  } catch (error) {
+    console.error(`failed to extract job ${msg.id}`, error);
+  } finally {
+    extractionsInFlight.delete(msg.id);
+  }
 }
 
 function extractWorkHistoryItem(msg: WorkHistoryItemDiscoveredMessage): void {
@@ -154,61 +192,172 @@ function extractWorkHistoryItem(msg: WorkHistoryItemDiscoveredMessage): void {
   );
 }
 
-async function runStartupLlmSanityTest(): Promise<void> {
+function cancelScheduledLlmDeallocation(): void {
+  llmDeallocationScheduleId += 1;
+
+  if (llmDeallocationTimer === undefined) {
+    return;
+  }
+
+  clearTimeout(llmDeallocationTimer);
+  llmDeallocationTimer = undefined;
+}
+
+function scheduleLlmDeallocation(): void {
+  cancelScheduledLlmDeallocation();
+
+  const scheduleId = llmDeallocationScheduleId;
+
+  void getLlmDeallocationDelayMs().then((delayMs) => {
+    if (scheduleId !== llmDeallocationScheduleId) {
+      return;
+    }
+
+    llmDeallocationTimer = setTimeout(() => {
+      llmDeallocationTimer = undefined;
+      void unloadModels().catch((error: unknown) => {
+        console.error("failed to unload LLM models", error);
+      });
+    }, delayMs);
+  });
+}
+
+async function ensureModelFilesAvailable(): Promise<void> {
+  if (llmModelFilesLoading) {
+    await llmModelFilesLoading;
+    return;
+  }
+
+  llmModelFilesLoading = downloadLlmModelFiles();
+
   try {
-    await ensureModelAvailable(
-      TOKENS_MODEL_NAME,
-      TOKENS_MODEL_PATH,
-      TOKENS_MODEL_Url,
-    );
-    await ensureModelAvailable(
-      EMBEDDINGS_MODEL_NAME,
-      EMBEDDINGS_MODEL_PATH,
-      EMBEDDINGS_MODEL_Url,
-    );
-    await loadModels(
-      {
-        modelPath: TOKENS_MODEL_PATH,
-        options: {
-          loadModelParams: {
-            n_ctx: 1024,
-            n_threads: 1,
-            n_gpu_layers: 0,
-          },
-          completionParams: {
-            max_tokens: 32,
-            temperature: 0,
-          },
-        },
-      },
-      {
-        modelPath: EMBEDDINGS_MODEL_PATH,
-        options: {
-          loadModelParams: {
-            embeddings: true,
-            n_ctx: 512,
-            n_threads: 1,
-            n_gpu_layers: 0,
-          },
-        },
-      },
-    );
-
-    const result = await generateMessage(
-      "Compute 5!. Reply with only the number. /no_think",
-    );
-    console.info("LLM sanity test result:", result);
-
-    const embedding = await generateEmbedding("backend rust json-rpc job");
-    console.info(
-      "LLM embedding sanity test dimensions:",
-      Array.isArray(embedding) ? embedding.length : "base64",
-    );
-  } catch (error) {
-    console.error("LLM sanity test failed", error);
+    await llmModelFilesLoading;
   } finally {
-    await unloadModels();
-    console.info("LLM sanity test resources freed");
+    llmModelFilesLoading = undefined;
+  }
+}
+
+async function downloadLlmModelFiles(): Promise<void> {
+  const config = await getLlmConfig();
+
+  await ensureModelAvailable(
+    config.tokens.modelName,
+    config.tokens.modelPath,
+    config.tokens.modelUrl,
+  );
+  await ensureModelAvailable(
+    config.embeddings.modelName,
+    config.embeddings.modelPath,
+    config.embeddings.modelUrl,
+  );
+
+  console.info("LLM model files ready in OPFS");
+}
+
+async function ensureLlmModelsLoaded(options: {
+  message: boolean;
+  embedding: boolean;
+}): Promise<void> {
+  if (llmModelsLoading) {
+    await llmModelsLoading;
+    return;
+  }
+
+  llmModelsLoading = loadLlmModelsIntoMemory(options);
+
+  try {
+    await llmModelsLoading;
+  } finally {
+    llmModelsLoading = undefined;
+  }
+}
+
+function tokenModelLoadParams(
+  config: Awaited<ReturnType<typeof getLlmConfig>>,
+): NonNullable<Parameters<typeof loadModels>[0]> {
+  const n_threads = resolveLlmThreadCount();
+
+  return {
+    modelPath: config.tokens.modelPath,
+    options: {
+      loadModelParams: {
+        ...config.tokens.loadModelParams,
+        n_threads,
+      },
+      completionParams: config.tokens.completionParams,
+    },
+  };
+}
+
+function embeddingModelLoadParams(
+  config: Awaited<ReturnType<typeof getLlmConfig>>,
+): NonNullable<Parameters<typeof loadModels>[1]> {
+  const n_threads = resolveLlmThreadCount();
+
+  return {
+    modelPath: config.embeddings.modelPath,
+    options: {
+      loadModelParams: {
+        ...config.embeddings.loadModelParams,
+        n_threads,
+      },
+    },
+  };
+}
+
+async function loadLlmModelsIntoMemory(options: {
+  message: boolean;
+  embedding: boolean;
+}): Promise<void> {
+  await ensureModelFilesAvailable();
+
+  const loaded = await isModelLoaded();
+  const needsMessage = options.message && !loaded.message;
+  const needsEmbedding = options.embedding && !loaded.embedding;
+
+  if (!needsMessage && !needsEmbedding) {
+    return;
+  }
+
+  const config = await getLlmConfig();
+
+  await loadModels(
+    needsMessage ? tokenModelLoadParams(config) : null,
+    needsEmbedding ? embeddingModelLoadParams(config) : null,
+  );
+
+  console.info(
+    `LLM models loaded into memory (message=${needsMessage}, embedding=${needsEmbedding}, threads=${resolveLlmThreadCount()})`,
+  );
+}
+
+async function generateTokens(text: string): Promise<string> {
+  cancelScheduledLlmDeallocation();
+
+  try {
+    await ensureLlmModelsLoaded({ message: true, embedding: false });
+    const config = await getLlmConfig();
+    const prompt = text.endsWith("/no_think") ? text : `${text}\n/no_think`;
+    console.info(`LLM generation started (${prompt.length} chars)`);
+    const result = await generateMessage(
+      prompt,
+      config.tokens.completionParams,
+    );
+    console.info(`LLM generation finished (${result.length} chars)`);
+    return result;
+  } finally {
+    scheduleLlmDeallocation();
+  }
+}
+
+async function generateTextEmbedding(text: string): Promise<number[] | string> {
+  cancelScheduledLlmDeallocation();
+
+  try {
+    await ensureLlmModelsLoaded({ message: false, embedding: true });
+    return await generateEmbedding(text);
+  } finally {
+    scheduleLlmDeallocation();
   }
 }
 
@@ -218,7 +367,7 @@ async function ensureModelAvailable(
   modelUrl: string,
 ): Promise<void> {
   if (await getFile(modelPath)) {
-    console.info(`${modelPath} already exists in OPFS`);
+    console.debug(`${modelPath} already exists in OPFS`);
     return;
   }
 
