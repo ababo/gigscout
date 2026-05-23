@@ -1,5 +1,5 @@
 use super::{RpcState, error};
-use crate::db;
+use crate::{Fingerprint, db};
 use jsonrpsee::{
     core::{RpcResult, async_trait},
     proc_macros::rpc,
@@ -11,7 +11,7 @@ pub(crate) trait WorkHistoryItemsApi {
     #[method(name = "add", param_kind = map)]
     async fn add_work_history_item(
         &self,
-        fingerprint: i64,
+        fingerprint: Fingerprint,
         job: String,
         freelancer_id: Option<String>,
         is_job_hidden: bool,
@@ -21,7 +21,7 @@ pub(crate) trait WorkHistoryItemsApi {
     #[method(name = "get", param_kind = map)]
     async fn get_work_history_item(
         &self,
-        fingerprint: i64,
+        fingerprint: Fingerprint,
     ) -> RpcResult<Option<db::WorkHistoryItem>>;
 }
 
@@ -29,7 +29,7 @@ pub(crate) trait WorkHistoryItemsApi {
 impl WorkHistoryItemsApiServer for RpcState {
     async fn add_work_history_item(
         &self,
-        fingerprint: i64,
+        fingerprint: Fingerprint,
         job: String,
         freelancer_id: Option<String>,
         is_job_hidden: bool,
@@ -49,7 +49,7 @@ impl WorkHistoryItemsApiServer for RpcState {
 
     async fn get_work_history_item(
         &self,
-        fingerprint: i64,
+        fingerprint: Fingerprint,
     ) -> RpcResult<Option<db::WorkHistoryItem>> {
         db::get_work_history_item(&self.pool, fingerprint)
             .await

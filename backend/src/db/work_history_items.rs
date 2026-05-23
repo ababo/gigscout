@@ -1,3 +1,4 @@
+use crate::Fingerprint;
 use jiff::Timestamp;
 use jiff_sqlx::Timestamp as SqlxTimestamp;
 use serde::Serialize;
@@ -6,7 +7,7 @@ use sqlx::{PgPool, Row, types::Json};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct WorkHistoryItem {
-    pub fingerprint: i64,
+    pub fingerprint: Fingerprint,
     pub created_at: Timestamp,
     pub modified_at: Timestamp,
     pub job: String,
@@ -17,7 +18,7 @@ pub struct WorkHistoryItem {
 
 pub async fn add_work_history_item(
     pool: &PgPool,
-    fingerprint: i64,
+    fingerprint: Fingerprint,
     job: &str,
     freelancer_id: Option<&str>,
     is_job_hidden: bool,
@@ -43,7 +44,7 @@ pub async fn add_work_history_item(
             observed_data
         "#,
     )
-    .bind(fingerprint)
+    .bind(fingerprint.as_i64())
     .bind(job)
     .bind(freelancer_id)
     .bind(is_job_hidden)
@@ -56,7 +57,7 @@ pub async fn add_work_history_item(
 
 pub async fn get_work_history_item(
     pool: &PgPool,
-    fingerprint: i64,
+    fingerprint: Fingerprint,
 ) -> Result<Option<WorkHistoryItem>, sqlx::Error> {
     let row = sqlx::query(
         r#"
@@ -72,7 +73,7 @@ pub async fn get_work_history_item(
         WHERE fingerprint = $1
         "#,
     )
-    .bind(fingerprint)
+    .bind(fingerprint.as_i64())
     .fetch_optional(pool)
     .await?;
 
@@ -80,8 +81,10 @@ pub async fn get_work_history_item(
 }
 
 fn item_from_row(row: sqlx::postgres::PgRow) -> Result<WorkHistoryItem, sqlx::Error> {
+    let fingerprint: i64 = row.try_get("fingerprint")?;
+
     Ok(WorkHistoryItem {
-        fingerprint: row.try_get("fingerprint")?,
+        fingerprint: Fingerprint::from_i64(fingerprint),
         created_at: row.try_get::<SqlxTimestamp, _>("created_at")?.to_jiff(),
         modified_at: row.try_get::<SqlxTimestamp, _>("modified_at")?.to_jiff(),
         job: row.try_get("job")?,

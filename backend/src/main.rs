@@ -1,5 +1,8 @@
 mod db;
 mod rpc;
+mod types;
+
+pub use types::Fingerprint;
 
 use jsonrpsee::server::ServerBuilder;
 use sqlx::{migrate::Migrator, postgres::PgPoolOptions};
