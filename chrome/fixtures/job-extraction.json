@@ -4,19 +4,41 @@
     "model": "qwen3:1.7b-q4_K_M",
     "params": {
       "num_ctx": 16384,
-      "num_predict": 4096,
+      "num_predict": 8192,
       "temperature": 0,
-      "seed": 42,
-      "top_k": 1,
-      "top_p": 1,
-      "min_p": 0,
-      "mirostat": 0,
-      "repeat_penalty": 1.0
+      "seed": 42
     },
     "think": false,
     "format": "json"
   },
   "prompt": "src/prompts/extract-job.txt",
+  "fieldWeights": {
+    "job.title": 5,
+    "job.postedAt": 3,
+    "job.location": 3,
+    "job.description": 2,
+    "job.skills": 1,
+    "job.compensation.type": 3,
+    "job.compensation.min": 4,
+    "job.compensation.max": 4,
+    "job.experienceLevel": 2,
+    "job.duration": 2,
+    "job.numWeekHours": 2,
+    "job.engagementType": 1,
+    "job.isFeatured": 1,
+    "client.paymentMethodVerified": 2,
+    "client.rating.score": 3,
+    "client.rating.reviewsCount": 2,
+    "client.location.country": 3,
+    "client.location.city": 1,
+    "client.stats.hireRate": 2,
+    "client.stats.jobsPosted": 2,
+    "client.stats.openJobs": 1,
+    "client.stats.totalSpent": 2,
+    "client.stats.avgHourlyRatePaid": 3,
+    "client.stats.hours": 1,
+    "client.memberSince": 2
+  },
   "cases": [
     {
       "id": "Full Stack SaaS, Agents, RAG & Scalable Systems",

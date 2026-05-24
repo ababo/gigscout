@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { diff } from "jsondiffpatch";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(scriptDir, "..");
@@ -39,86 +40,201 @@ function formatLocalIsoDateTime(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}${sign}${offsetHours}:${offsetMinutes}`;
 }
 
-function sortJsonKeys(value) {
-  if (Array.isArray(value)) {
-    return value.map(sortJsonKeys);
+function normalizeJsonValue(value) {
+  if (typeof value === "string") {
+    return value.trim().replace(/\s+/g, " ");
   }
+
+  if (Array.isArray(value)) {
+    return value.map(normalizeJsonValue);
+  }
+
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((key) => [key, sortJsonKeys(value[key])]),
+      Object.entries(value).map(([key, entry]) => [key, normalizeJsonValue(entry)]),
     );
   }
+
   return value;
 }
 
-function normalizeJson(value) {
-  return JSON.stringify(sortJsonKeys(value));
+function getFieldWeight(path, fieldWeights) {
+  return fieldWeights[path] ?? 1;
 }
 
-function jaroWinkler(s1, s2) {
-  if (s1 === s2) {
-    return 1;
+function flattenDiff(delta, path = "", out = []) {
+  if (!delta || typeof delta !== "object") {
+    return out;
   }
 
-  const len1 = s1.length;
-  const len2 = s2.length;
-  if (len1 === 0 || len2 === 0) {
-    return 0;
-  }
-
-  const matchDistance = Math.max(0, Math.floor(Math.max(len1, len2) / 2) - 1);
-  const s1Matches = new Array(len1).fill(false);
-  const s2Matches = new Array(len2).fill(false);
-
-  let matches = 0;
-  for (let i = 0; i < len1; i++) {
-    const start = Math.max(0, i - matchDistance);
-    const end = Math.min(i + matchDistance + 1, len2);
-    for (let j = start; j < end; j++) {
-      if (s2Matches[j] || s1[i] !== s2[j]) {
-        continue;
-      }
-      s1Matches[i] = true;
-      s2Matches[j] = true;
-      matches += 1;
-      break;
-    }
-  }
-
-  if (matches === 0) {
-    return 0;
-  }
-
-  let transpositions = 0;
-  let k = 0;
-  for (let i = 0; i < len1; i++) {
-    if (!s1Matches[i]) {
+  for (const [key, value] of Object.entries(delta)) {
+    if (key === "_t") {
       continue;
     }
-    while (!s2Matches[k]) {
-      k += 1;
+
+    const nextPath = path ? `${path}.${key}` : key;
+
+    if (Array.isArray(value)) {
+      out.push(nextPath);
+      continue;
     }
-    if (s1[i] !== s2[k]) {
-      transpositions += 1;
-    }
-    k += 1;
+
+    flattenDiff(value, nextPath, out);
   }
 
-  const m = matches;
-  const jaro =
-    (m / len1 + m / len2 + (m - transpositions / 2) / m) / 3;
+  return out;
+}
 
-  let prefix = 0;
-  for (let i = 0; i < Math.min(4, len1, len2); i++) {
-    if (s1[i] !== s2[i]) {
-      break;
-    }
-    prefix += 1;
+function flattenExpectedPaths(obj, path = "", out = []) {
+  if (obj === null || obj === undefined) {
+    return out;
   }
 
-  return jaro + prefix * 0.1 * (1 - jaro);
+  if (typeof obj !== "object" || Array.isArray(obj)) {
+    out.push(path);
+    return out;
+  }
+
+  for (const [key, value] of Object.entries(obj)) {
+    const nextPath = path ? `${path}.${key}` : key;
+    flattenExpectedPaths(value, nextPath, out);
+  }
+
+  return out;
+}
+
+function isFieldChanged(field, changedFields) {
+  if (changedFields.has(field)) {
+    return true;
+  }
+
+  const prefix = `${field}.`;
+  for (const changedField of changedFields) {
+    if (changedField.startsWith(prefix) || field.startsWith(`${changedField}.`)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function classifyDeltaValue(value) {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+
+  if (value.length === 1) {
+    return "A";
+  }
+
+  if (value.length === 2) {
+    return "M";
+  }
+
+  if (value.length === 3 && value[1] === 0 && value[2] === 0) {
+    return "D";
+  }
+
+  return "M";
+}
+
+function collectClassifiedFieldDiffs(delta, path = "", out = []) {
+  if (!delta || typeof delta !== "object") {
+    return out;
+  }
+
+  for (const [key, value] of Object.entries(delta)) {
+    if (key === "_t") {
+      continue;
+    }
+
+    const nextPath = path ? `${path}.${key}` : key;
+
+    if (Array.isArray(value)) {
+      const kind = classifyDeltaValue(value);
+      if (kind) {
+        out.push({ kind, field: nextPath });
+      }
+      continue;
+    }
+
+    collectClassifiedFieldDiffs(value, nextPath, out);
+  }
+
+  return out;
+}
+
+function buildFieldDiffList(delta, unexpectedFields) {
+  const diffs = collectClassifiedFieldDiffs(delta ?? {});
+  const fields = new Set(diffs.map((entry) => entry.field));
+
+  for (const field of unexpectedFields) {
+    if (!fields.has(field)) {
+      diffs.push({ kind: "A", field });
+      fields.add(field);
+    }
+  }
+
+  const kindOrder = { A: 0, M: 1, D: 2 };
+  return diffs.sort((left, right) => {
+    const kindDiff = kindOrder[left.kind] - kindOrder[right.kind];
+    return kindDiff !== 0 ? kindDiff : left.field.localeCompare(right.field);
+  });
+}
+
+function formatFieldDiffList(fieldDiffs) {
+  if (fieldDiffs.length === 0) {
+    return "fields: (none)";
+  }
+
+  return fieldDiffs.map(({ kind, field }) => `${kind} ${field}`).join("\n");
+}
+
+function findUnexpectedFields(actualFields, expectedFields) {
+  const expectedPaths = new Set(expectedFields);
+  return actualFields
+    .filter((field) => !expectedPaths.has(field))
+    .sort();
+}
+
+function computeSimilarity(expectedRaw, actualRaw, fieldWeights) {
+  const expected = normalizeJsonValue(expectedRaw);
+  const actual = normalizeJsonValue(actualRaw);
+  const delta = diff(expected, actual) ?? {};
+  const expectedFields = flattenExpectedPaths(expected);
+  const actualFields = flattenExpectedPaths(actual);
+  const changedFields = new Set(flattenDiff(delta));
+  const unexpectedFields = findUnexpectedFields(actualFields, expectedFields);
+  const mismatchedFields = expectedFields
+    .filter((field) => isFieldChanged(field, changedFields))
+    .sort();
+
+  let totalWeight = 0;
+  let matchedWeight = 0;
+
+  for (const field of expectedFields) {
+    const weight = getFieldWeight(field, fieldWeights);
+    totalWeight += weight;
+
+    if (!isFieldChanged(field, changedFields)) {
+      matchedWeight += weight;
+    }
+  }
+
+  for (const field of unexpectedFields) {
+    totalWeight += getFieldWeight(field, fieldWeights);
+  }
+
+  return {
+    similarity: totalWeight === 0 ? 1 : matchedWeight / totalWeight,
+    matchedWeight,
+    totalWeight,
+    mismatchedFields,
+    unexpectedFields,
+    fieldDiffs: buildFieldDiffList(delta, unexpectedFields),
+    changedFields: [...changedFields].sort(),
+    delta,
+  };
 }
 
 function parseModelJson(content) {
@@ -128,21 +244,53 @@ function parseModelJson(content) {
   return JSON.parse(candidate);
 }
 
-function scoreExtractionOutput(content, expected) {
+function scoreExtractionOutput(content, expected, fieldWeights) {
   try {
     const parsed = parseModelJson(content);
-    const score = jaroWinkler(normalizeJson(parsed), normalizeJson(expected));
-    return { score, error: null };
+    const result = computeSimilarity(expected, parsed, fieldWeights);
+    return {
+      score: result.similarity,
+      error: null,
+      mismatchedFields: result.mismatchedFields,
+      unexpectedFields: result.unexpectedFields,
+      fieldDiffs: result.fieldDiffs,
+      changedFields: result.changedFields,
+      delta: result.delta,
+    };
   } catch (error) {
     return {
       score: 0,
       error: error instanceof Error ? error.message : String(error),
+      mismatchedFields: [],
+      unexpectedFields: [],
+      fieldDiffs: [],
+      changedFields: [],
+      delta: null,
     };
   }
 }
 
 function isRecord(value) {
   return typeof value === "object" && value !== null;
+}
+
+function parseFieldWeights(raw) {
+  if (raw === undefined) {
+    return {};
+  }
+  if (!isRecord(raw)) {
+    throw new Error("fieldWeights must be an object when provided");
+  }
+
+  const fieldWeights = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value !== "number" || Number.isNaN(value)) {
+      throw new Error(`fieldWeights.${key} must be a number`);
+    }
+    fieldWeights[key] = value;
+  }
+
+  return fieldWeights;
 }
 
 function parseConfig(raw) {
@@ -207,6 +355,7 @@ function parseConfig(raw) {
       format: raw.ollama.format,
     },
     prompt: raw.prompt,
+    fieldWeights: parseFieldWeights(raw.fieldWeights),
     cases,
   };
 }
@@ -366,12 +515,12 @@ function isDebugEnabled() {
   );
 }
 
-function debugLog(enabled, label, message) {
+function debugLog(enabled, message) {
   if (!enabled) {
     return;
   }
 
-  console.error(`${label} ${message}`);
+  console.error(message);
 }
 
 const debug = isDebugEnabled();
@@ -392,13 +541,10 @@ for (const [index, testCase] of config.cases.entries()) {
     config.ollama.think,
   );
 
-  if (debug) {
-    debugLog(
-      true,
-      label,
-      `prompt fingerprint: ${promptFingerprint(prompt)} (${prompt.length} chars)`,
-    );
-  }
+  debugLog(
+    debug,
+    `prompt fingerprint: ${promptFingerprint(prompt)} (${prompt.length} chars)`,
+  );
 
   let modelOutput;
   try {
@@ -413,10 +559,18 @@ for (const [index, testCase] of config.cases.entries()) {
     continue;
   }
 
-  debugLog(debug, label, `llm output:\n${modelOutput}`);
+  debugLog(debug, `llm output:\n${modelOutput}`);
 
-  const result = scoreExtractionOutput(modelOutput, testCase.result);
+  const result = scoreExtractionOutput(
+    modelOutput,
+    testCase.result,
+    config.fieldWeights,
+  );
   scores.push(result.score);
+
+  if (debug && !result.error) {
+    debugLog(debug, formatFieldDiffList(result.fieldDiffs));
+  }
 
   if (result.error) {
     console.log(`${label} similarity: 0.000 (invalid JSON: ${result.error})`);
