@@ -329,12 +329,20 @@ async function generateWithOllama(ollama, prompt) {
   return payload.message.content;
 }
 
-function buildPrompt(template, text, now) {
+function appendThinkDirective(prompt, think = false) {
+  if (think === true) {
+    return prompt;
+  }
+
+  return prompt.endsWith("/no_think") ? prompt : `${prompt}\n/no_think`;
+}
+
+function buildPrompt(template, text, now, think) {
   const prompt = format(template, {
     now: now ?? formatLocalIsoDateTime(),
     text,
   });
-  return prompt.endsWith("/no_think") ? prompt : `${prompt}\n/no_think`;
+  return appendThinkDirective(prompt, think);
 }
 
 function caseLabel(id, index) {
@@ -377,7 +385,12 @@ const scores = [];
 
 for (const [index, testCase] of config.cases.entries()) {
   const label = caseLabel(testCase.id, index);
-  const prompt = buildPrompt(config.promptTemplate, testCase.text, testCase.now);
+  const prompt = buildPrompt(
+    config.promptTemplate,
+    testCase.text,
+    testCase.now,
+    config.ollama.think,
+  );
 
   if (debug) {
     debugLog(

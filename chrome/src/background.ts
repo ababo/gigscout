@@ -1,4 +1,4 @@
-import { format } from "./format";
+import { appendThinkDirective, format } from "./format";
 import { JsonRpcClient } from "./json-rpc-client";
 import {
   generateEmbedding,
@@ -337,7 +337,7 @@ async function generateTokens(text: string): Promise<string> {
   try {
     await ensureLlmModelsLoaded({ message: true, embedding: false });
     const config = await getLlmConfig();
-    const prompt = text.endsWith("/no_think") ? text : `${text}\n/no_think`;
+    const prompt = appendThinkDirective(text, false);
     console.info(`LLM generation started (${prompt.length} chars)`);
     const result = await generateMessage(
       prompt,
