@@ -20,16 +20,20 @@ let lastHoveredWorkElement: HTMLElement | null = null;
 let lastHoveredOtherJobFingerprint: string | null = null;
 let lastHoveredOtherJobElement: HTMLElement | null = null;
 
+function sanitizeExtractedText(text: string): string {
+  return text.replace(/"/g, "\u201C");
+}
+
 function getTextForMessage(
   element: HTMLElement,
   removalSelector?: string,
 ): string {
   if (!removalSelector || element.querySelector(removalSelector) === null) {
-    return element.innerText;
+    return sanitizeExtractedText(element.innerText);
   }
   const clone = element.cloneNode(true) as HTMLElement;
   clone.querySelectorAll(removalSelector).forEach((el) => el.remove());
-  return clone.innerText;
+  return sanitizeExtractedText(clone.innerText);
 }
 
 function updateElement(
