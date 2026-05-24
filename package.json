@@ -1,7 +1,4 @@
 {
   "name": "gigscout",
-  "private": true,
-  "scripts": {
-    "eval-extraction": "node chrome/scripts/eval-extraction.mjs"
-  }
+  "private": true
 }
