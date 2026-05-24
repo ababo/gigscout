@@ -17,8 +17,11 @@ INPUT TEXT:
 
 PRE-PROCESSING BOUNDARY RULES:
 
+- job.postedAt:
+  Subtract job age from CURRENT_TIME.
+
 - job.description:
-  Start capturing at the word "Summary".
+  Start capturing just after the word "Summary".
   INCLUDE EVERYTHING after it as part of description, INCLUDING job requirements, stack, and notes.
   STOP ONLY before UI/navigation artifacts such as:
   "More", "Apply now", "Save job", or "About the client".
@@ -33,16 +36,22 @@ PRE-PROCESSING BOUNDARY RULES:
     - project names
     - abstract requirements (e.g., "block 0", "sub-ms", "hot path")
     - infrastructure labels unless they are actual technologies (e.g., "Rust", "Solana" allowed; "Frankfurt", "co-location" only if explicitly listed as skill)
-  - lowercase, deduplicate
+  - deduplicate
 
 - job.compensation:
-  Determine ONLY from explicit monetary context ($, budget, hourly rate, fixed price).
+  Determine ONLY from explicit monetary context ($, budget, hourly rate, fixed price). If you found "min" and "max", skip "amount".
   NEVER use:
   - bids
   - proposals
   - averages
   - ranges in “Activity on this job”
   These are NOT compensation.
+
+- job.projectComplexity:
+  Omit if not specified.
+
+- client.stats.totalSpent:
+  Remove the $-prefix and convert into dollars.
 
 ---
 
@@ -53,44 +62,46 @@ Generate a single JSON object matching this exact structure:
   "job": {
     "title": "string. Extract from the very top line.",
     "postedAt": "ISO-8601 datetime string. Convert relative time using CURRENT_TIME. Round to nearest minute. No milliseconds.",
-    "location": "string or null. Explicit location string.",
+    "location": "string. Explicit location string.",
     "description": "string. GREEDY full job text starting at Summary and including all job content. Only exclude UI/navigation footer elements.",
     "isFeatured": "boolean. true only if explicitly stated.",
-    "numWeekHours": "one of: less_than_10 | between_10_and_20 | between_20_and_30 | more_than_30 | null",
-    "duration": "one of: less_than_week | between_1_and_4_weeks | between_1_and_3_months | between_3_and_6_months | more_than_6_months | null",
-    "experienceLevel": "entry | intermediate | expert | null. Only if explicitly labeled.",
-    "engagementType": "one_time | ongoing | null. ongoing if multi-month or production/system work is described unless explicitly contradicted.",
-    "projectComplexity": "simple | complex | null",
+    "numWeekHours": "one of: less_than_10 | between_10_and_20 | between_20_and_30 | more_than_30",
+    "duration": "one of: less_than_week | between_1_and_4_weeks | between_1_and_3_months | between_3_and_6_months | more_than_6_months",
+    "experienceLevel": "entry | intermediate | expert. Only if explicitly labeled.",
+    "engagementType": "one_time | ongoing. ongoing if multi-month or production/system work is described unless explicitly contradicted.",
+    "projectComplexity": "simple | complex",
     "skills": [
-      "array of lowercase strings extracted ONLY from explicit skills sections"
+      "array of strings extracted ONLY from explicit skills sections"
     ],
     "compensation": {
       "type": "hourly | fixed",
-      "min": "number or null",
-      "max": "number or null",
-      "amount": "number or null"
+      "min": "number",
+      "max": "number",
+      "amount": "number"
     }
   },
 
   "client": {
     "paymentMethodVerified": "boolean. true only if explicitly stated.",
     "rating": {
-      "score": "number or null",
-      "reviewsCount": "number or null"
+      "score": "number",
+      "reviewsCount": "number"
     },
     "location": {
-      "country": "string or null",
-      "city": "string or null"
+      "country": "string",
+      "city": "string"
     },
     "stats": {
-      "jobsPosted": "number or null",
-      "hireRate": "number or null (0–1)",
-      "openJobs": "number or null",
-      "totalSpent": "number or null",
-      "hiresTotal": "number or null",
-      "activeHires": "number or null"
+      "jobsPosted": "number",
+      "hireRate": "number (0–1)",
+      "openJobs": "number",
+      "totalSpent": "number",
+      "hiresTotal": "number",
+      "activeHires": "number",
+      "avgHourlyRatePaid": "number",
+      "hours": "number"
     },
-    "clientType": "individual | company | null",
-    "memberSince": "YYYY-MM-DD or null"
+    "clientType": "individual | company",
+    "memberSince": "YYYY-MM-DD"
   }
 }

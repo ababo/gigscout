@@ -1,9 +1,26 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(scriptDir, "..");
+
+const NUMERIC_OLLAMA_OPTIONS = [
+  "temperature",
+  "seed",
+  "top_k",
+  "top_p",
+  "min_p",
+  "mirostat",
+  "repeat_penalty",
+  "num_thread",
+  "num_ctx",
+  "num_predict",
+  "num_gpu",
+  "mirostat_tau",
+  "mirostat_eta",
+];
 
 function format(template, vars) {
   return template.replace(/\{(\w+)\}/g, (_, key) =>
@@ -147,6 +164,9 @@ function parseConfig(raw) {
   if (raw.ollama.params !== undefined && !isRecord(raw.ollama.params)) {
     throw new Error("ollama.params must be an object when provided");
   }
+  if (!isRecord(raw.ollama.params)) {
+    throw new Error("ollama.params is required");
+  }
   if (typeof raw.prompt !== "string" || raw.prompt.length === 0) {
     throw new Error("prompt must be a non-empty string");
   }
@@ -183,6 +203,8 @@ function parseConfig(raw) {
       endpoint: endpoint.replace(/\/$/, ""),
       model,
       params: raw.ollama.params,
+      think: raw.ollama.think,
+      format: raw.ollama.format,
     },
     prompt: raw.prompt,
     cases,
@@ -240,16 +262,54 @@ async function loadConfig(configPath) {
   return { ...config, promptTemplate };
 }
 
+function buildOllamaOptions(rawParams) {
+  const options = { ...rawParams };
+
+  for (const key of NUMERIC_OLLAMA_OPTIONS) {
+    if (options[key] !== undefined) {
+      options[key] = Number(options[key]);
+    }
+  }
+
+  return options;
+}
+
+function promptFingerprint(prompt) {
+  return createHash("sha256").update(prompt).digest("hex").slice(0, 16);
+}
+
+function buildOllamaChatRequest(ollama, prompt) {
+  const rawParams = { ...ollama.params };
+  const think = rawParams.think ?? ollama.think;
+  const format = rawParams.format ?? ollama.format;
+  delete rawParams.think;
+  delete rawParams.format;
+
+  const body = {
+    model: ollama.model,
+    messages: [{ role: "user", content: prompt }],
+    stream: false,
+    options: buildOllamaOptions(rawParams),
+  };
+
+  if (think !== undefined) {
+    body.think = think;
+  }
+
+  if (format !== undefined) {
+    body.format = format;
+  }
+
+  return body;
+}
+
 async function generateWithOllama(ollama, prompt) {
+  const body = buildOllamaChatRequest(ollama, prompt);
+
   const response = await fetch(`${ollama.endpoint}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: ollama.model,
-      messages: [{ role: "user", content: prompt }],
-      stream: false,
-      options: ollama.params ?? {},
-    }),
+    body: JSON.stringify(body),
   });
 
   if (!response.ok) {
@@ -303,7 +363,7 @@ function debugLog(enabled, label, message) {
     return;
   }
 
-  console.error(`${label} llm output:\n${message}`);
+  console.error(`${label} ${message}`);
 }
 
 const debug = isDebugEnabled();
@@ -319,6 +379,14 @@ for (const [index, testCase] of config.cases.entries()) {
   const label = caseLabel(testCase.id, index);
   const prompt = buildPrompt(config.promptTemplate, testCase.text, testCase.now);
 
+  if (debug) {
+    debugLog(
+      true,
+      label,
+      `prompt fingerprint: ${promptFingerprint(prompt)} (${prompt.length} chars)`,
+    );
+  }
+
   let modelOutput;
   try {
     modelOutput = await generateWithOllama(config.ollama, prompt);
@@ -332,7 +400,7 @@ for (const [index, testCase] of config.cases.entries()) {
     continue;
   }
 
-  debugLog(debug, label, modelOutput);
+  debugLog(debug, label, `llm output:\n${modelOutput}`);
 
   const result = scoreExtractionOutput(modelOutput, testCase.result);
   scores.push(result.score);
