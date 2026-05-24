@@ -11,17 +11,9 @@ export enum MessageType {
   OTHER_JOB_ITEM_HOVERED = "other_job_item_hovered",
 }
 
-export enum JobFormat {
-  BEST_MATCHES = "best_matches",
-  BEST_MATCHES_DETAILS = "best_matches_details",
-  DETAILS = "details",
-  SEARCH = "search",
-}
-
 export type JobDiscoveredMessage = {
   type: typeof MessageType.JOB_DISCOVERED;
   id: string;
-  format: JobFormat;
   observedData: JobObservedData;
 };
 

@@ -1,6 +1,5 @@
 import { JsonRpcClient } from "./json-rpc-client";
 import {
-  JobFormat,
   MessageType,
   isContentMessage,
   type JobDiscoveredMessage,
@@ -24,12 +23,6 @@ async function startBackgroundWorker(): Promise<void> {
   });
 
   await rpcClientReady;
-}
-
-function isDetailJobFormat(format: JobDiscoveredMessage["format"]): boolean {
-  return (
-    format === JobFormat.BEST_MATCHES_DETAILS || format === JobFormat.DETAILS
-  );
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -67,10 +60,6 @@ async function handleContentMessage(msg: Message): Promise<void> {
 }
 
 async function handleJobDiscovered(msg: JobDiscoveredMessage): Promise<void> {
-  if (!isDetailJobFormat(msg.format)) {
-    return;
-  }
-
   const rpcClient = await rpcClientReady;
 
   try {

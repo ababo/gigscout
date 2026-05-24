@@ -1,19 +1,16 @@
-import type { SchemaValidator } from "./schema-validation";
+import type { SchemaValidator, ValidationError } from "./schema-validation";
 import {
   validateJobObservedData,
   validateWorkHistoryItemObservedData,
-} from "../generated/validators.mjs";
+} from "../generated/validators";
 
-function toSchemaValidator(
-  validate: (data: unknown) => boolean,
-): SchemaValidator {
-  const fn = validate as (data: unknown) => boolean & {
-    errors?: ReturnType<SchemaValidator["errors"]>;
-  };
-
+function toSchemaValidator(validate: {
+  (data: unknown): boolean;
+  errors?: ValidationError[] | null;
+}): SchemaValidator {
   return {
-    validate: (data) => Boolean(fn(data)),
-    errors: () => fn.errors ?? null,
+    validate: (data) => Boolean(validate(data)),
+    errors: () => validate.errors ?? null,
   };
 }
 

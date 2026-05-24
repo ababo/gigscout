@@ -1,18 +1,8 @@
-import {
-  DataExtractionError,
-  extractAndValidate,
-  type JsonObjectSchema,
-} from "./data-extractor";
-import {
-  JOB_OBSERVED_DATA_JSON_SCHEMA,
-  WORK_HISTORY_ITEM_OBSERVED_DATA_JSON_SCHEMA,
-} from "../generated/job-schema";
-import {
-  jobObservedDataValidator,
-  workHistoryItemObservedDataValidator,
-} from "./validators";
+import { DataExtractionError, extractAndValidate } from "./data-extractor";
+import { JOB_OBSERVED_DATA_JSON_SCHEMA } from "../generated/job-schema";
+import { jobObservedDataValidator } from "./validators";
 import { hashToDecimalString, stableStringify } from "./hash";
-import { JobFormat, MessageType } from "./message";
+import { MessageType } from "./message";
 import type {
   JobObservedData,
   Message,
@@ -36,12 +26,6 @@ let lastHoveredWorkFingerprint: string | null = null;
 let lastHoveredWorkElement: HTMLElement | null = null;
 let lastHoveredOtherJobFingerprint: string | null = null;
 let lastHoveredOtherJobElement: HTMLElement | null = null;
-
-function isDetailJobFormat(format: JobFormat): boolean {
-  return (
-    format === JobFormat.BEST_MATCHES_DETAILS || format === JobFormat.DETAILS
-  );
-}
 
 function updateElement(
   key: string,
@@ -226,18 +210,12 @@ function otherJobItemFingerprint(item: HTMLElement): string | null {
 
 type ExtractionRule = {
   selector: string;
-  format?: JobFormat;
-  itemKind?: "work_history" | "other_job_item";
+  itemKind: "job" | "work_history" | "other_job_item";
   extractKey: (element: HTMLElement) => string | null;
-  send: (key: string) => void;
-  listTile?: true;
+  send?: (key: string) => void;
 };
 
-function createJobSend(format: JobFormat) {
-  if (!isDetailJobFormat(format)) {
-    return () => {};
-  }
-
+function createJobSend() {
   return (key: string) => {
     const state = elements.get(key);
     if (!state) {
@@ -247,7 +225,7 @@ function createJobSend(format: JobFormat) {
     try {
       const observedData = extractAndValidate(
         state.element,
-        JOB_OBSERVED_DATA_JSON_SCHEMA as JsonObjectSchema,
+        JOB_OBSERVED_DATA_JSON_SCHEMA,
         jobObservedDataValidator,
       ) as JobObservedData;
 
@@ -255,7 +233,6 @@ function createJobSend(format: JobFormat) {
         {
           type: MessageType.JOB_DISCOVERED,
           id: key,
-          format,
           observedData,
         },
         true,
@@ -286,35 +263,19 @@ function createWorkHistorySend() {
       return;
     }
 
-    try {
-      const observedData = extractAndValidate(
-        state.element,
-        WORK_HISTORY_ITEM_OBSERVED_DATA_JSON_SCHEMA as JsonObjectSchema,
-        workHistoryItemObservedDataValidator,
-      ) as WorkHistoryItemObservedData;
+    const observedData: WorkHistoryItemObservedData = {};
 
-      sendMessageToBackground(
-        {
-          type: MessageType.WORK_HISTORY_ITEM_DISCOVERED,
-          fingerprint: key,
-          jobId: ids.jobId,
-          freelancerId: ids.freelancerId,
-          isJobHidden: ids.isJobHidden,
-          observedData,
-        },
-        true,
-      );
-    } catch (error) {
-      if (error instanceof DataExtractionError) {
-        console.error(
-          `failed to extract work history item ${key}: ${error.message}`,
-          error.validationErrors,
-        );
-        return;
-      }
-
-      console.error(`failed to extract work history item ${key}`, error);
-    }
+    sendMessageToBackground(
+      {
+        type: MessageType.WORK_HISTORY_ITEM_DISCOVERED,
+        fingerprint: key,
+        jobId: ids.jobId,
+        freelancerId: ids.freelancerId,
+        isJobHidden: ids.isJobHidden,
+        observedData,
+      },
+      true,
+    );
   };
 }
 
@@ -355,40 +316,37 @@ const otherJobItemRule: ExtractionRule = {
   send: createOtherJobItemSend(),
 };
 
-const bestMatchesListRule: ExtractionRule = {
+const bestMatchesJobTileRule: ExtractionRule = {
   selector: "[data-ev-opening_uid]:not(button)",
-  format: JobFormat.BEST_MATCHES,
+  itemKind: "job",
   extractKey: (job) => job.getAttribute("data-ev-opening_uid"),
-  send: createJobSend(JobFormat.BEST_MATCHES),
 };
 
-const searchListRule: ExtractionRule = {
+const searchJobTileRule: ExtractionRule = {
   selector: "article.job-tile[data-ev-job-uid]",
-  format: JobFormat.SEARCH,
+  itemKind: "job",
   extractKey: (job) => job.getAttribute("data-ev-job-uid"),
-  send: createJobSend(JobFormat.SEARCH),
-  listTile: true,
 };
 
 const jobDetailsContentRule: ExtractionRule = {
   selector: ".job-details-content",
-  format: JobFormat.BEST_MATCHES_DETAILS,
+  itemKind: "job",
   extractKey: () => extractJobIdFromPage(),
-  send: createJobSend(JobFormat.BEST_MATCHES_DETAILS),
+  send: createJobSend(),
 };
 
 const jobDetailsViewerRule: ExtractionRule = {
   selector: ".job-details-viewer-content",
-  format: JobFormat.DETAILS,
+  itemKind: "job",
   extractKey: () => extractJobIdFromPage(),
-  send: createJobSend(JobFormat.DETAILS),
+  send: createJobSend(),
 };
 
 const EXTRACTION_RULES = [
   workHistoryItemRule,
   otherJobItemRule,
-  bestMatchesListRule,
-  searchListRule,
+  bestMatchesJobTileRule,
+  searchJobTileRule,
   jobDetailsContentRule,
   jobDetailsViewerRule,
 ];
@@ -411,30 +369,36 @@ function findWinningRule(
   return null;
 }
 
-function applyWinningRule(
-  result: { rule: ExtractionRule; element: HTMLElement },
-  resetTimer: boolean,
-) {
+function applyWinningRule(result: {
+  rule: ExtractionRule;
+  element: HTMLElement;
+}) {
+  if (!result.rule.send) {
+    return;
+  }
+
   const key = result.rule.extractKey(result.element);
   if (key === null) {
     return;
   }
 
-  const shouldResetTimer = result.rule.listTile ? resetTimer : true;
-  updateElement(key, result.rule.send, result.element, shouldResetTimer);
+  updateElement(key, result.rule.send, result.element, true);
 }
 
 function discoverInSubtree(root: HTMLElement) {
   const rootResult = findWinningRule(root);
   if (rootResult) {
-    applyWinningRule(rootResult, true);
+    applyWinningRule(rootResult);
   }
 
   for (const rule of EXTRACTION_RULES) {
+    if (!rule.send) {
+      continue;
+    }
     for (const element of root.querySelectorAll<HTMLElement>(rule.selector)) {
       const result = findWinningRule(element);
       if (result) {
-        applyWinningRule(result, true);
+        applyWinningRule(result);
       }
     }
   }
@@ -473,7 +437,7 @@ function handlePointerMove(event: PointerEvent) {
 
   const { rule, element } = result;
 
-  if (rule.format !== undefined) {
+  if (rule.itemKind === "job") {
     if (element === lastHoveredJobElement) {
       return;
     }
@@ -559,11 +523,9 @@ function handleKeyUp(event: KeyboardEvent) {
 
 const elementObserver = new MutationObserver((mutations) => {
   for (const mutation of mutations) {
-    const resetTimer = mutation.type === "childList";
-
     const targetResult = findWinningRule(mutation.target);
     if (targetResult) {
-      applyWinningRule(targetResult, resetTimer);
+      applyWinningRule(targetResult);
     }
 
     for (const node of mutation.addedNodes) {

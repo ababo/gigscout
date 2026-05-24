@@ -11,8 +11,8 @@ export type JsonSchemaNode = JsonObjectSchema | JsonArraySchema | JsonLeafSchema
 export type JsonObjectSchema = {
   type: "object";
   selector?: string;
-  properties?: Record<string, JsonSchemaNode>;
-  required?: string[];
+  properties?: Readonly<Record<string, JsonSchemaNode>>;
+  required?: readonly string[];
   additionalProperties?: boolean;
   [key: string]: unknown;
 };
@@ -49,7 +49,7 @@ function normalizeType(schema: JsonSchemaNode): string | undefined {
     return undefined;
   }
 
-  const type = schema.type;
+  const type = (schema as { type?: string | readonly string[] }).type;
   if (typeof type === "string") {
     return type;
   }
@@ -91,8 +91,9 @@ function parseCurrency(text: string): number | undefined {
 
   let multiplier = 1;
   const kSuffix = value.match(/^(.+?)\s*[kK]$/);
-  if (kSuffix) {
-    value = kSuffix[1].trim();
+  const kBody = kSuffix?.[1];
+  if (kBody !== undefined) {
+    value = kBody.trim();
     multiplier = 1000;
   }
 
@@ -193,6 +194,14 @@ function parseLeafValue(text: string, schema: JsonLeafSchema): unknown | undefin
   return undefined;
 }
 
+function queryHTMLElement(
+  parent: HTMLElement,
+  selector: string,
+): HTMLElement | undefined {
+  const element = parent.querySelector(selector);
+  return element instanceof HTMLElement ? element : undefined;
+}
+
 function resolveScope(
   parent: HTMLElement,
   selector: string | undefined,
@@ -201,7 +210,7 @@ function resolveScope(
     return parent;
   }
 
-  return parent.querySelector(selector) ?? undefined;
+  return queryHTMLElement(parent, selector);
 }
 
 type ExtractContext = {
@@ -216,7 +225,7 @@ function extractLeaf(
   let element: HTMLElement | undefined;
 
   if (schema.selector) {
-    element = scope.querySelector(schema.selector) ?? undefined;
+    element = queryHTMLElement(scope, schema.selector);
   } else if (context.scopeIsTarget) {
     element = scope;
   } else {

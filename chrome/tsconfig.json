@@ -20,4 +20,5 @@
     "moduleResolution": "Bundler",
     "skipLibCheck": true,
   },
+  "include": ["src", "generated", "tests"]
 }

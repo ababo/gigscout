@@ -9,13 +9,4 @@ export type JobObservedData = {
   description: string;
 };
 
-export type WorkHistoryItemObservedData = {
-  /**
-   * @selector a.js-job-link, a[href*="/jobs/~"]
-   */
-  title: string;
-  /**
-   * @selector [data-test="history-item-date-range"]
-   */
-  dateRange: string;
-};
+export type WorkHistoryItemObservedData = Record<string, never>;
