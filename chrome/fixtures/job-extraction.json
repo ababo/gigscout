@@ -144,6 +144,48 @@
           "memberSince": "YYYY-MM-DD"
         }
       }
+    },
+    {
+      "id": "2054640747241451760",
+      "text": "Senior C++ Software DeveloperPosted 101 months agoWorldwideSummaryWe are looking for an experienced C++ developer who understands how to writer modern C++ on Linux. The project consists of using C++ to build a set of high-performing command line tooling that will be used as part of a data science pipeline. The code must be written in clean, modern C++ with minimal use of Boost. This is a greenfield project using GitHub for collaboration and effectively no code in place. You will work closely other project members both contractors and full-time employees of the client.An example of the type of work that must be completed: assume that files arrive from vendors containing data formatted as XML, JSON, or CSV. These data files can be very large (hundreds of gigabytes uncompressed, billions of rows per day, etc). The first step in the data processing pipeline will be to break these files up into their constituent records and build a binary file that frames each row (or payload). From there, additional tooling can be built to process these framed payloads into normalized data sets. The tooling being built here will handle billions to tens of billions of distinct records each day.Successful candidates will have many years of experience with C++, Linux, and fundamentally understands how to build programs using the Unix philosophy (standard input/output, don't print if there is nothing to say, etc). You are expected to be comfortable using Linux as your primary development environment and should have experience using gdb (or equivalent) for debugging. You should be at home in the terminal.While the target deployment platform will be Linux, development can happen on OSX using clang as long as no sacrifices or strange hacks need to be used.This project is expected to last until the end of March and provides for a full 40 hours of work per week.The project uses g++ and clang, Google Protocol Buffers, Catch2 for unit testing, among other tools. The build system is CMake.MoreFeatured JobPromoted listingThis client paid to post their job and reach freelancers like you.More than 30 hrs/weekHourly1 to 3 months1-3 monthsDurationExpertI am willing to pay higher rates for the most experienced freelancersFeb 6, 2018Start DateProject Type:One-time projectYou will be asked to answer the following questions when submitting a proposal:Describe your experience with C++. Have you written «modern» C++? If so, please elaborate as to what features you have used.Are you comfortable with Git and GitHub? What is your GitHub username?What past project or job have you had that is most like this one and why?Why do you think you are a good fit for this particular project?Describe your experience using Linux. What does your Linux development environment consist of?Skills and experienceMandatory skillsC++GitGitHubUnixPreferred qualificationsJob Success Score:At least 90% Include Rising Talent:Yes English level:Fluent Has complete command of this language with perfect grammarActivity on this jobProposals:Less than 5Reflects the number of proposals a job posting has received relative to the number of proposals the client was looking for.Invites sent:1Unanswered invites:0Already hired:2Upgrade your membership to see the bid rangeSee the competitionHighAverageLowUpgrade Membershipcurrent page AR/VR Development About the client VerifiedPhone number verified5.0 of 5 reviews United StatesThe Woodlands6 jobs posted 67% hire rate0 open jobs total spent 5 hires0 activeMember since Oct 13, 2017",
+      "result": {
+        "job": {
+          "title": "Senior C++ Software Developer",
+          "postedAt": "101 months ago",
+          "location": "Worldwide",
+          "description": "We are looking for an experienced C++ developer who understands how to writer modern C++ on Linux. The project consists of using C++ to build a set of high-performing command line tooling that will be used as part of a data science pipeline. The code must be written in clean, modern C++ with minimal use of Boost. This is a greenfield project using GitHub for collaboration and effectively no code in place. You will work closely other project members both contractors and full-time employees of the client.An example of the type of work that must be completed: assume that files arrive from vendors containing data formatted as XML, JSON, or CSV. These data files can be very large (hundreds of gigabytes uncompressed, billions of rows per day, etc). The first step in the data processing pipeline will be to break these files up into their constituent records and build a binary file that frames each row (or payload). From there, additional tooling can be built to process these framed payloads into normalized data sets. The tooling being built here will handle billions to tens of billions of distinct records each day.Successful candidates will have many years of experience with C++, Linux, and fundamentally understands how to build programs using the Unix philosophy (standard input/output, don't print if there is nothing to say, etc). You are expected to be comfortable using Linux as your primary development environment and should have experience using gdb (or equivalent) for debugging. You should be at home in the terminal.While the target deployment platform will be Linux, development can happen on OSX using clang as long as no sacrifices or strange hacks need to be used.This project is expected to last until the end of March and provides for a full 40 hours of work per week.The project uses g++ and clang, Google Protocol Buffers, Catch2 for unit testing, among other tools. The build system is CMake.",
+          "isFeatured": true,
+          "numWeekHours": "more_than_30",
+          "duration": "between_1_and_3_months",
+          "experienceLevel": "expert",
+          "engagementType": "one_time",
+          "mandatorySkills": ["C++", "Git", "GitHub", "Unix"],
+          "niceToHaveSkills": [
+            "array of strings extracted ONLY from explicit nice-to-have skills section"
+          ],
+          "compensation": {
+            "type": "hourly"
+          }
+        },
+        "client": {
+          "rating": {
+            "score": 5,
+            "reviewsCount": 5
+          },
+          "location": {
+            "country": "United States",
+            "city": "The Woodlands"
+          },
+          "stats": {
+            "jobsPosted": 6,
+            "hireRate": 0.67,
+            "openJobs": 0,
+            "hiresTotal": 5,
+            "activeHires": 0
+          },
+          "memberSince": "2017-10-13"
+        }
+      }
     }
   ]
 }
