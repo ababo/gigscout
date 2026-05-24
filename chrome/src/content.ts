@@ -1,10 +1,23 @@
+import {
+  DataExtractionError,
+  extractAndValidate,
+  type JsonObjectSchema,
+} from "./data-extractor";
+import {
+  JOB_OBSERVED_DATA_JSON_SCHEMA,
+  WORK_HISTORY_ITEM_OBSERVED_DATA_JSON_SCHEMA,
+} from "../generated/job-schema";
+import {
+  jobObservedDataValidator,
+  workHistoryItemObservedDataValidator,
+} from "./validators";
 import { hashToDecimalString, stableStringify } from "./hash";
-import { JOB_OBSERVED_DATA_JSON_SCHEMA } from "../generated/job-schema";
 import { JobFormat, MessageType } from "./message";
-import type { Message } from "./message";
-
-/** JSON Schema for {@link import("./schemas/job").JobObservedData}, generated at build time. */
-export { JOB_OBSERVED_DATA_JSON_SCHEMA };
+import type {
+  JobObservedData,
+  Message,
+  WorkHistoryItemObservedData,
+} from "./message";
 
 console.info("starting gigscout content script");
 
@@ -24,20 +37,10 @@ let lastHoveredWorkElement: HTMLElement | null = null;
 let lastHoveredOtherJobFingerprint: string | null = null;
 let lastHoveredOtherJobElement: HTMLElement | null = null;
 
-function sanitizeExtractedText(text: string): string {
-  return text.replace(/"/g, "\u201C");
-}
-
-function getTextForMessage(
-  element: HTMLElement,
-  removalSelector?: string,
-): string {
-  if (!removalSelector || element.querySelector(removalSelector) === null) {
-    return sanitizeExtractedText(element.innerText);
-  }
-  const clone = element.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll(removalSelector).forEach((el) => el.remove());
-  return sanitizeExtractedText(clone.innerText);
+function isDetailJobFormat(format: JobFormat): boolean {
+  return (
+    format === JobFormat.BEST_MATCHES_DETAILS || format === JobFormat.DETAILS
+  );
 }
 
 function updateElement(
@@ -230,24 +233,44 @@ type ExtractionRule = {
   listTile?: true;
 };
 
-function createJobSend(format: JobFormat, removalSelector?: string) {
+function createJobSend(format: JobFormat) {
+  if (!isDetailJobFormat(format)) {
+    return () => {};
+  }
+
   return (key: string) => {
     const state = elements.get(key);
     if (!state) {
       return;
     }
 
-    const text = getTextForMessage(state.element, removalSelector);
+    try {
+      const observedData = extractAndValidate(
+        state.element,
+        JOB_OBSERVED_DATA_JSON_SCHEMA as JsonObjectSchema,
+        jobObservedDataValidator,
+      ) as JobObservedData;
 
-    sendMessageToBackground(
-      {
-        type: MessageType.JOB_DISCOVERED,
-        id: key,
-        format,
-        text,
-      },
-      true,
-    );
+      sendMessageToBackground(
+        {
+          type: MessageType.JOB_DISCOVERED,
+          id: key,
+          format,
+          observedData,
+        },
+        true,
+      );
+    } catch (error) {
+      if (error instanceof DataExtractionError) {
+        console.error(
+          `failed to extract job ${key}: ${error.message}`,
+          error.validationErrors,
+        );
+        return;
+      }
+
+      console.error(`failed to extract job ${key}`, error);
+    }
   };
 }
 
@@ -263,19 +286,35 @@ function createWorkHistorySend() {
       return;
     }
 
-    const text = getTextForMessage(state.element);
+    try {
+      const observedData = extractAndValidate(
+        state.element,
+        WORK_HISTORY_ITEM_OBSERVED_DATA_JSON_SCHEMA as JsonObjectSchema,
+        workHistoryItemObservedDataValidator,
+      ) as WorkHistoryItemObservedData;
 
-    sendMessageToBackground(
-      {
-        type: MessageType.WORK_HISTORY_ITEM_DISCOVERED,
-        fingerprint: key,
-        jobId: ids.jobId,
-        freelancerId: ids.freelancerId,
-        isJobHidden: ids.isJobHidden,
-        text,
-      },
-      true,
-    );
+      sendMessageToBackground(
+        {
+          type: MessageType.WORK_HISTORY_ITEM_DISCOVERED,
+          fingerprint: key,
+          jobId: ids.jobId,
+          freelancerId: ids.freelancerId,
+          isJobHidden: ids.isJobHidden,
+          observedData,
+        },
+        true,
+      );
+    } catch (error) {
+      if (error instanceof DataExtractionError) {
+        console.error(
+          `failed to extract work history item ${key}: ${error.message}`,
+          error.validationErrors,
+        );
+        return;
+      }
+
+      console.error(`failed to extract work history item ${key}`, error);
+    }
   };
 }
 
@@ -291,14 +330,11 @@ function createOtherJobItemSend() {
       return;
     }
 
-    const text = getTextForMessage(state.element);
-
     sendMessageToBackground(
       {
         type: MessageType.OTHER_JOB_ITEM_DISCOVERED,
         srcJobId: ids.srcJobId,
         dstJobId: ids.dstJobId,
-        text,
       },
       true,
     );
@@ -338,20 +374,14 @@ const jobDetailsContentRule: ExtractionRule = {
   selector: ".job-details-content",
   format: JobFormat.BEST_MATCHES_DETAILS,
   extractKey: () => extractJobIdFromPage(),
-  send: createJobSend(
-    JobFormat.BEST_MATCHES_DETAILS,
-    '.extra-jobs-cards, .other-jobs, .other-open-jobs, [data-test="LocalTime"], [data-qa="client-location"] div span:last-child, li.ca-item:has(#last-viewed) span.value',
-  ),
+  send: createJobSend(JobFormat.BEST_MATCHES_DETAILS),
 };
 
 const jobDetailsViewerRule: ExtractionRule = {
   selector: ".job-details-viewer-content",
   format: JobFormat.DETAILS,
   extractKey: () => extractJobIdFromPage(),
-  send: createJobSend(
-    JobFormat.DETAILS,
-    '.client-history-section, .other-jobs, .other-open-jobs, [data-test="about-client-location"] span:last-child, [data-test="activity-last-viewed"] .client-activity-value',
-  ),
+  send: createJobSend(JobFormat.DETAILS),
 };
 
 const EXTRACTION_RULES = [

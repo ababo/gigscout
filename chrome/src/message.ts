@@ -1,4 +1,6 @@
-export type { JobObservedData } from "./schemas/job";
+import type { JobObservedData, WorkHistoryItemObservedData } from "./schemas/job";
+
+export type { JobObservedData, WorkHistoryItemObservedData };
 
 export enum MessageType {
   JOB_DISCOVERED = "job_discovered",
@@ -20,23 +22,22 @@ export type JobDiscoveredMessage = {
   type: typeof MessageType.JOB_DISCOVERED;
   id: string;
   format: JobFormat;
-  text: string;
+  observedData: JobObservedData;
 };
 
 export type WorkHistoryItemDiscoveredMessage = {
   type: typeof MessageType.WORK_HISTORY_ITEM_DISCOVERED;
   fingerprint: string;
-  freelancerId: string | null;
   jobId: string;
+  freelancerId: string | null;
   isJobHidden: boolean;
-  text: string;
+  observedData: WorkHistoryItemObservedData;
 };
 
 export type OtherJobItemDiscoveredMessage = {
   type: typeof MessageType.OTHER_JOB_ITEM_DISCOVERED;
   srcJobId: string;
   dstJobId: string;
-  text: string;
 };
 
 export type JobHoveredMessage = {

@@ -82,10 +82,7 @@ async function handleJobDiscovered(msg: JobDiscoveredMessage): Promise<void> {
 
     await rpcClient.request("job.add", {
       id: msg.id,
-      observed_data: {
-        format: msg.format,
-        text: msg.text,
-      },
+      observed_data: msg.observedData,
     });
     console.info(`job ${msg.id} added to backend`);
   } catch (error) {
@@ -116,7 +113,7 @@ async function handleWorkHistoryItemDiscovered(
       job: msg.jobId,
       freelancer_id: msg.freelancerId,
       is_job_hidden: msg.isJobHidden,
-      observed_data: { text: msg.text },
+      observed_data: msg.observedData,
     });
     console.info(`work history item ${msg.fingerprint} added to backend`);
   } catch (error) {

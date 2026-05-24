@@ -5,17 +5,21 @@
   "main": "index.js",
   "scripts": {
     "generate-schemas": "node scripts/generate-schemas.mjs",
-    "build": "npm run generate-schemas && node build.mjs"
+    "build": "npm run generate-schemas && node build.mjs",
+    "test": "vitest run"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "devDependencies": {
+    "ajv": "^8.17.1",
     "@types/chrome": "^0.1.42",
     "esbuild": "^0.28.0",
     "fs-extra": "^11.3.5",
+    "jsdom": "^26.1.0",
     "ts-json-schema-generator": "^2.9.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^3.2.4"
   }
 }
