@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "eval-extraction": "node scripts/eval-extraction.mjs"
   },
   "keywords": [],
   "author": "",

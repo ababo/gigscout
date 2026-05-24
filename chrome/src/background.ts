@@ -19,7 +19,7 @@ import {
   type WorkHistoryItemDiscoveredMessage,
 } from "./message";
 import { createDirectory, downloadFile, getFile } from "./opfs";
-import jobPrompt from "./prompts/job_extraction.txt?raw";
+import jobPrompt from "./prompts/extract-job.txt?raw";
 import {
   getBackendUrl,
   getLlmConfig,

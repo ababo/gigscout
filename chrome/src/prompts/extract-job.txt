@@ -57,7 +57,7 @@ Generate a single JSON object matching this exact structure:
     "description": "string. GREEDY full job text starting at Summary and including all job content. Only exclude UI/navigation footer elements.",
     "isFeatured": "boolean. true only if explicitly stated.",
     "numWeekHours": "one of: less_than_10 | between_10_and_20 | between_20_and_30 | more_than_30 | null",
-    "longevity": "one of: less_than_week | between_1_and_4_weeks | between_1_and_3_months | between_3_and_6_months | more_than_6_months | null",
+    "duration": "one of: less_than_week | between_1_and_4_weeks | between_1_and_3_months | between_3_and_6_months | more_than_6_months | null",
     "experienceLevel": "entry | intermediate | expert | null. Only if explicitly labeled.",
     "engagementType": "one_time | ongoing | null. ongoing if multi-month or production/system work is described unless explicitly contradicted.",
     "projectComplexity": "simple | complex | null",

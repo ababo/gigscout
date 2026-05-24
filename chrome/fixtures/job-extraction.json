@@ -1,0 +1,67 @@
+{
+  "ollama": {
+    "endpoint": "http://ollama.lan:11434",
+    "model": "qwen3:1.7b-q4_K_M",
+    "params": {
+      "num_ctx": 16384,
+      "temperature": 0,
+      "num_predict": 4096
+    }
+  },
+  "prompt": "src/prompts/extract-job.txt",
+  "cases": [
+    {
+      "id": "Full Stack SaaS, Agents, RAG & Scalable Systems",
+      "now": "2026-05-22T16:30:00-04:00",
+      "text": "Full Stack SaaS, Agents, RAG & Scalable SystemsPosted yesterdayWorldwide21 required Connects (35 available) This is the number of Connects required to submit a proposal for this job.Learn MoreSummaryWe are looking for a highly skilled AI Product Engineer who can design, develop, and scale modern AI-powered SaaS applications and intelligent automation systems. The ideal candidate should have strong experience in full stack development, LLM integrations, backend architecture, cloud infrastructure, and production-ready deployments.This role requires someone who understands both software engineering fundamentals and modern AI ecosystems, including AI agents, Retrieval-Augmented Generation (RAG), automation workflows, vector databases, and scalable distributed systems.Responsibilities• Design and develop scalable full stack SaaS platforms• Build AI-powered applications using OpenAI, Claude, Gemini, and other LLM providers• Develop AI agents, automation workflows, MCP integrations, and intelligent assistants• Implement RAG pipelines using vector databases, embeddings, semantic search, and document retrieval systems• Build modern frontend applications using React.js / Next.js• Develop secure and scalable backend systems using Node.js, NestJS, Express, or Python• Design REST APIs, GraphQL APIs, and microservice architectures• Work with PostgreSQL, MongoDB, Redis, and real-time systems• Deploy and maintain cloud-native infrastructure on AWS using Docker, Kubernetes, and CI/CD pipelines• Optimize application performance, scalability, security, and reliability• Collaborate with product, design, DevOps, and AI teams to deliver production-ready solutionsRequired Skills• Strong experience with React.js, Next.js, Node.js, TypeScript, and Python• Experience integrating OpenAI APIs, LangChain, CrewAI, or AI orchestration frameworks• Hands-on experience with RAG systems, vector databases, embeddings, and semantic search• Experience with Docker, Kubernetes, CI/CD, and AWS cloud services• Understanding of scalable SaaS architecture and system design• Experience building APIs, authentication systems, dashboards, and enterprise workflows• Strong problem-solving and production debugging skillsReact.js, Next.js, Node.js, NestJS, Python, TypeScript, OpenAI, LangChain, RAG, Vector Databases, PostgreSQL, MongoDB, Redis, AWS, Docker, Kubernetes, CI/CD, GraphQL, REST APIs,LessMore than 30 hrs/weekHourlyMore than 6 months6+ monthsDurationExpertI am willing to pay higher rates for the most experienced freelancers$15.00-$50.00HourlyProject Type:Ongoing projectSkills and experienceMandatory skillsReactNode.jsLangChainFull-Stack DevelopmentWeb ApplicationAI BotSaaSPythonJavaScriptAmazon Web ServicesPreferred qualificationsActivity on this jobProposals:50+Reflects the number of proposals a job posting has received relative to the number of proposals the client was looking for.Last viewed by client:Indicates when the client last reviewed proposals for this job.Interviewing:15Invites sent:1Unanswered invites:0BidsHigh$125Average$33.04Low$6current page Full Stack Development About the client VerifiedThis client has a verified payment method with Upwork.Learn how this affects your payment protection.Payment verified4.9 of 10 reviews United StatesBuffalo7 jobs posted 100% hire rate1 open job$43.1K total spent 13 hires2 active$40.00/hr avg hourly rate paid 192 hoursMember since Mar 31, 2023 Flag as inappropriateApply nowSave job",
+      "result": {
+        "job": {
+          "title": "Full Stack SaaS, Agents, RAG & Scalable Systems",
+          "postedAt": "2026-05-20T16:30:00-04:00",
+          "location": "United States",
+          "description": "We are looking for a highly skilled AI Product Engineer who can design, develop, and scale modern AI-powered SaaS applications and intelligent automation systems. The ideal candidate should have strong experience in full stack development, LLM integrations, backend architecture, cloud infrastructure, and production-ready deployments.\n\nThis role requires someone who understands both software engineering fundamentals and modern AI ecosystems, including AI agents, Retrieval-Augmented Generation (RAG), automation workflows, vector databases, and scalable distributed systems.\n\nResponsibilities\n\n• Design and develop scalable full stack SaaS platforms\n• Build AI-powered applications using OpenAI, Claude, Gemini, and other LLM providers\n• Develop AI agents, automation workflows, MCP integrations, and intelligent assistants\n• Implement RAG pipelines using vector databases, embeddings, semantic search, and document retrieval systems\n• Build modern frontend applications using React.js / Next.js\n• Develop secure and scalable backend systems using Node.js, NestJS, Express, or Python\n• Design REST APIs, GraphQL APIs, and microservice architectures\n• Work with PostgreSQL, MongoDB, Redis, and real-time systems\n• Deploy and maintain cloud-native infrastructure on AWS using Docker, Kubernetes, and CI/CD pipelines\n• Optimize application performance, scalability, security, and reliability\n• Collaborate with product, design, DevOps, and AI teams to deliver production-ready solutions\n\nRequired Skills\n\n• Strong experience with React.js, Next.js, Node.js, TypeScript, and Python\n• Experience integrating OpenAI APIs, LangChain, CrewAI, or AI orchestration frameworks\n• Hands-on experience with RAG systems, vector databases, embeddings, and semantic search\n• Experience with Docker, Kubernetes, CI/CD, and AWS cloud services\n• Understanding of scalable SaaS architecture and system design\n• Experience building APIs, authentication systems, dashboards, and enterprise workflows\n• Strong problem-solving and production debugging skills\n\nReact.js, Next.js, Node.js, NestJS, Python, TypeScript, OpenAI, LangChain, RAG, Vector Databases, PostgreSQL, MongoDB, Redis, AWS, Docker, Kubernetes, CI/CD, GraphQL, REST APIs,",
+          "isFeatured": false,
+          "numWeekHours": "more_than_30",
+          "duration": "more_than_6_months",
+          "experienceLevel": "expert",
+          "engagementType": "ongoing",
+          "skills": [
+            "React",
+            "Node.js",
+            "LangChain",
+            "Full-Stack Development",
+            "Web Application",
+            "AI Bot",
+            "SaaS",
+            "Python",
+            "JavaScript",
+            "Amazon Web Services"
+          ],
+          "compensation": {
+            "type": "hourly",
+            "min": 15,
+            "max": 50
+          }
+        },
+        "client": {
+          "paymentMethodVerified": true,
+          "rating": {
+            "score": 4.9,
+            "reviewsCount": 10
+          },
+          "location": {
+            "country": "United States",
+            "city": "Buffalo"
+          },
+          "stats": {
+            "hireRate": 1.0,
+            "totalSpent": 43100,
+            "avgHourlyRatePaid": 40.0
+          },
+          "clientType": null,
+          "memberSince": "2023-03-31"
+        }
+      }
+    }
+  ]
+}
