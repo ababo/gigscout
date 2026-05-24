@@ -1,6 +1,10 @@
 import { hashToDecimalString, stableStringify } from "./hash";
+import { JOB_OBSERVED_DATA_JSON_SCHEMA } from "../generated/job-schema";
 import { JobFormat, MessageType } from "./message";
 import type { Message } from "./message";
+
+/** JSON Schema for {@link import("./schemas/job").JobObservedData}, generated at build time. */
+export { JOB_OBSERVED_DATA_JSON_SCHEMA };
 
 console.info("starting gigscout content script");
 

@@ -1,3 +1,5 @@
+export type { JobObservedData } from "./schemas/job";
+
 export enum MessageType {
   JOB_DISCOVERED = "job_discovered",
   WORK_HISTORY_ITEM_DISCOVERED = "work_history_item_discovered",
