@@ -8,17 +8,12 @@ CRITICAL PARSING GUARDRAILS:
 
 ---
 
-CURRENT_TIME: {now}
-
 INPUT TEXT:
 {text}
 
 ---
 
 PRE-PROCESSING BOUNDARY RULES:
-
-- job.postedAt:
-  Subtract job age from CURRENT_TIME.
 
 - job.description:
   Start capturing just after the word "Summary".
@@ -61,17 +56,20 @@ Generate a single JSON object matching this exact structure:
 {
   "job": {
     "title": "string. Extract from the very top line.",
-    "postedAt": "ISO-8601 datetime string. Convert relative time using CURRENT_TIME. Round to nearest minute. No milliseconds.",
+    "postedAt": "string. just now | moments ago | 1 minute ago | N minutes ago | 1 hour ago | N hours ago | yesterday | N days ago | last week | N weeks ago | last month | N months ago | last year | N years ago",
     "location": "string. Explicit location string.",
-    "description": "string. GREEDY full job text starting at Summary and including all job content. Only exclude UI/navigation footer elements.",
+    "description": "string. GREEDY full job text starting just after Summary and including all job content. Only exclude UI/navigation footer elements.",
     "isFeatured": "boolean. true only if explicitly stated.",
-    "numWeekHours": "one of: less_than_10 | between_10_and_20 | between_20_and_30 | more_than_30",
+    "numWeekHours": "one of: less_than_10 | less_than_20 | less_than_30 | more_than_30",
     "duration": "one of: less_than_week | between_1_and_4_weeks | between_1_and_3_months | between_3_and_6_months | more_than_6_months",
     "experienceLevel": "entry | intermediate | expert. Only if explicitly labeled.",
     "engagementType": "one_time | ongoing. ongoing if multi-month or production/system work is described unless explicitly contradicted.",
     "projectComplexity": "simple | complex",
-    "skills": [
-      "array of strings extracted ONLY from explicit skills sections"
+    "mandatorySkills": [
+      "array of strings extracted ONLY from explicit mandatory skills section"
+    ],
+    "niceToHaveSkills": [
+      "array of strings extracted ONLY from explicit nice-to-have skills section"
     ],
     "compensation": {
       "type": "hourly | fixed",
