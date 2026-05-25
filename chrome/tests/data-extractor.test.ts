@@ -1,11 +1,47 @@
+import Ajv from "ajv";
+import standaloneCode from "ajv/dist/standalone/index.js";
 import { describe, expect, it } from "vitest";
 import {
   DataExtractionError,
   extractAndValidate,
   extractData,
+  stripSchemaForValidation,
   type JsonObjectSchema,
+  type SchemaValidator,
 } from "../src/data-extractor";
-import { compileTestValidator } from "./test-validator";
+
+function compileTestValidator(schema: JsonObjectSchema): SchemaValidator {
+  const ajv = new Ajv({
+    allErrors: true,
+    strict: false,
+    code: { source: true, esm: true },
+  });
+  const validate = ajv.compile(
+    stripSchemaForValidation(schema) as object,
+  );
+  let moduleCode = standaloneCode(ajv, validate);
+  moduleCode = moduleCode
+    .replace(/export const \w+ = /g, "")
+    .replace(/export default \w+;/g, "");
+  const fnId = moduleCode.match(/function (validate\d+)/)?.[1];
+
+  if (!fnId) {
+    throw new Error("Failed to compile test validator");
+  }
+
+  type StandaloneValidate = ((data: unknown) => boolean) & {
+    errors?: ReturnType<SchemaValidator["errors"]>;
+  };
+
+  const fn = new Function(
+    `${moduleCode}; return ${fnId};`,
+  )() as StandaloneValidate;
+
+  return {
+    validate: (data) => Boolean(fn(data)),
+    errors: () => fn.errors ?? null,
+  };
+}
 
 function html(markup: string): HTMLElement {
   const container = document.createElement("div");
@@ -32,7 +68,7 @@ describe("extractData", () => {
     expect(extractData(root, schema)).toEqual({ title: "First title" });
   });
 
-  it("ignores fields without a selector", () => {
+  it("ignores leaf fields without a selector", () => {
     const root = html(`<div><p>Hello</p></div>`);
     const schema: JsonObjectSchema = {
       type: "object",
@@ -67,6 +103,40 @@ describe("extractData", () => {
     };
 
     expect(extractData(root, schema)).toEqual({ title: "spaced value" });
+  });
+
+  it("resolves definition refs and extracts empty nested objects", () => {
+    const root = html(`
+      <div class="job-details">
+        <h4><span>Job title</span></h4>
+        <div data-test="Description"><p>Job body</p></div>
+      </div>
+    `);
+
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        job: { $ref: "#/definitions/JobObservedDetails" },
+        client: { $ref: "#/definitions/JobClientObservedDetails" },
+      },
+      definitions: {
+        JobObservedDetails: {
+          type: "object",
+          properties: {
+            title: { type: "string", selector: "h4 span" },
+            description: { type: "string", selector: '[data-test="Description"] p' },
+          },
+        },
+        JobClientObservedDetails: {
+          type: "object",
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({
+      job: { title: "Job title", description: "Job body" },
+      client: {},
+    });
   });
 
   it("extracts nested object fields within parent scope", () => {
@@ -117,6 +187,27 @@ describe("extractData", () => {
     };
 
     expect(extractData(root, schema)).toEqual({ client: { city: "Buffalo" } });
+  });
+
+  it("ignores array fields without a selector", () => {
+    const root = html(`
+      <ul>
+        <li class="skill">React</li>
+        <li class="skill">Node.js</li>
+      </ul>
+    `);
+
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        skills: {
+          type: "array",
+          items: { type: "string", selector: ".skill" },
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({});
   });
 
   it("extracts all array matches when type is array", () => {

@@ -1,6 +1,9 @@
-import { DataExtractionError, extractAndValidate } from "./data-extractor";
+import {
+  DataExtractionError,
+  extractAndValidate,
+  jobObservedDataValidator,
+} from "./data-extractor";
 import { JOB_OBSERVED_DATA_JSON_SCHEMA } from "../generated/job-schema";
-import { jobObservedDataValidator } from "./validators";
 import { hashToDecimalString, stableStringify } from "./hash";
 import { MessageType } from "./message";
 import type {

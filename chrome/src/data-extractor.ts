@@ -1,8 +1,68 @@
 import {
-  formatValidationErrors,
-  type SchemaValidator,
-  type ValidationError,
-} from "./schema-validation";
+  validateJobObservedData,
+  validateWorkHistoryItemObservedData,
+} from "../generated/validators";
+
+export type ValidationError = {
+  instancePath: string;
+  schemaPath: string;
+  keyword: string;
+  message?: string;
+  params?: Record<string, unknown>;
+};
+
+export type SchemaValidator = {
+  validate: (data: unknown) => boolean;
+  errors: () => ValidationError[] | null | undefined;
+};
+
+export function stripSchemaForValidation(node: unknown): unknown {
+  if (Array.isArray(node)) {
+    return node.map(stripSchemaForValidation);
+  }
+
+  if (typeof node !== "object" || node === null) {
+    return node;
+  }
+
+  const record = node as Record<string, unknown>;
+  const cleaned: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(record)) {
+    if (key === "$schema" || key === "selector" || key === "parse") {
+      continue;
+    }
+    cleaned[key] = stripSchemaForValidation(value);
+  }
+
+  return cleaned;
+}
+
+function formatValidationErrors(errors: ValidationError[]): string {
+  return errors
+    .map((error) => {
+      const path = error.instancePath || "/";
+      const message = error.message ?? error.keyword;
+      return `${path} ${message}`;
+    })
+    .join("; ");
+}
+
+function toSchemaValidator(validate: {
+  (data: unknown): boolean;
+  errors?: ValidationError[] | null;
+}): SchemaValidator {
+  return {
+    validate: (data) => Boolean(validate(data)),
+    errors: () => validate.errors ?? null,
+  };
+}
+
+export const jobObservedDataValidator = toSchemaValidator(validateJobObservedData);
+
+export const workHistoryItemObservedDataValidator = toSchemaValidator(
+  validateWorkHistoryItemObservedData,
+);
 
 export type ParseKind = "currency" | "percentage";
 
@@ -41,8 +101,6 @@ export class DataExtractionError extends Error {
     this.validationErrors = validationErrors;
   }
 }
-
-export type { SchemaValidator, ValidationError };
 
 function normalizeType(schema: JsonSchemaNode): string | undefined {
   if (typeof schema === "boolean") {
@@ -217,21 +275,55 @@ type ExtractContext = {
   scopeIsTarget?: boolean;
 };
 
+type SchemaContext = {
+  definitions: Readonly<Record<string, JsonSchemaNode>>;
+};
+
+function schemaContextFromRoot(schema: JsonObjectSchema): SchemaContext {
+  const definitions = schema.definitions;
+  if (definitions && typeof definitions === "object" && !Array.isArray(definitions)) {
+    return {
+      definitions: definitions as Readonly<Record<string, JsonSchemaNode>>,
+    };
+  }
+
+  return { definitions: {} };
+}
+
+function resolveSchemaNode(
+  schema: JsonSchemaNode,
+  context: SchemaContext,
+): JsonSchemaNode {
+  if (typeof schema === "boolean") {
+    return schema;
+  }
+
+  const ref = (schema as { $ref?: string }).$ref;
+  if (typeof ref === "string" && ref.startsWith("#/definitions/")) {
+    const name = ref.slice("#/definitions/".length);
+    const resolved = context.definitions[name];
+    if (resolved !== undefined) {
+      return resolveSchemaNode(resolved, context);
+    }
+  }
+
+  return schema;
+}
+
 function extractLeaf(
   scope: HTMLElement,
   schema: JsonLeafSchema,
   context: ExtractContext = {},
 ): unknown | undefined {
-  let element: HTMLElement | undefined;
+  if (!schema.selector) {
+    if (!context.scopeIsTarget) {
+      return undefined;
+    }
 
-  if (schema.selector) {
-    element = queryHTMLElement(scope, schema.selector);
-  } else if (context.scopeIsTarget) {
-    element = scope;
-  } else {
-    return undefined;
+    return parseLeafValue(getElementText(scope), schema);
   }
 
+  const element = queryHTMLElement(scope, schema.selector);
   if (!element) {
     return undefined;
   }
@@ -242,16 +334,22 @@ function extractLeaf(
 function extractObject(
   scope: HTMLElement,
   schema: JsonObjectSchema,
+  context: SchemaContext,
 ): Record<string, unknown> | undefined {
   const objectScope = resolveScope(scope, schema.selector);
   if (!objectScope) {
     return undefined;
   }
 
+  const propertyEntries = Object.entries(schema.properties ?? {});
+  if (propertyEntries.length === 0) {
+    return {};
+  }
+
   const result: Record<string, unknown> = {};
 
-  for (const [key, propertySchema] of Object.entries(schema.properties ?? {})) {
-    const value = extractFromScope(objectScope, propertySchema, {});
+  for (const [key, propertySchema] of propertyEntries) {
+    const value = extractFromScope(objectScope, propertySchema, context, {});
     if (value !== undefined) {
       result[key] = value;
     }
@@ -260,7 +358,11 @@ function extractObject(
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-function extractArray(scope: HTMLElement, schema: JsonArraySchema): unknown[] | undefined {
+function extractArray(
+  scope: HTMLElement,
+  schema: JsonArraySchema,
+  context: SchemaContext,
+): unknown[] | undefined {
   if (!schema.selector) {
     return undefined;
   }
@@ -278,7 +380,7 @@ function extractArray(scope: HTMLElement, schema: JsonArraySchema): unknown[] | 
   const values: unknown[] = [];
 
   for (const element of elements) {
-    const value = extractFromScope(element as HTMLElement, itemsSchema, {
+    const value = extractFromScope(element as HTMLElement, itemsSchema, context, {
       scopeIsTarget: true,
     });
     if (value !== undefined) {
@@ -292,28 +394,31 @@ function extractArray(scope: HTMLElement, schema: JsonArraySchema): unknown[] | 
 function extractFromScope(
   scope: HTMLElement,
   schema: JsonSchemaNode,
+  schemaContext: SchemaContext,
   context: ExtractContext,
 ): unknown | undefined {
   if (typeof schema === "boolean") {
     return undefined;
   }
 
-  const type = normalizeType(schema);
+  const resolved = resolveSchemaNode(schema, schemaContext);
+  const type = normalizeType(resolved);
   if (type === "object") {
-    return extractObject(scope, schema as JsonObjectSchema);
+    return extractObject(scope, resolved as JsonObjectSchema, schemaContext);
   }
   if (type === "array") {
-    return extractArray(scope, schema as JsonArraySchema);
+    return extractArray(scope, resolved as JsonArraySchema, schemaContext);
   }
 
-  return extractLeaf(scope, schema as JsonLeafSchema, context);
+  return extractLeaf(scope, resolved as JsonLeafSchema, context);
 }
 
 export function extractData(
   root: HTMLElement,
   schema: JsonObjectSchema,
 ): Record<string, unknown> {
-  const extracted = extractObject(root, schema);
+  const schemaContext = schemaContextFromRoot(schema);
+  const extracted = extractObject(root, schema, schemaContext);
   return extracted ?? {};
 }
 
