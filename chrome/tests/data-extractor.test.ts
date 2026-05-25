@@ -93,6 +93,183 @@ describe("extractData", () => {
     expect(extractData(root, schema)).toEqual({});
   });
 
+  it("applies transform replace with a regex pattern", () => {
+    const root = html(`<div><span class="posted">Posted 2 days ago</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        age: {
+          type: "string",
+          selector: ".posted",
+          transform: "replace(/^Posted\\s+/, '')",
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ age: "2 days ago" });
+  });
+
+  it("applies transform replace with a string literal pattern", () => {
+    const root = html(`<div><span>Posted hello</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        text: {
+          type: "string",
+          selector: "span",
+          transform: `replace("Posted ", "")`,
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ text: "hello" });
+  });
+
+  it("keeps text when transform replace pattern does not match", () => {
+    const root = html(`<div><span>hello</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        text: {
+          type: "string",
+          selector: "span",
+          transform: "replace(/^Posted\\s+/, '')",
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ text: "hello" });
+  });
+
+  it("supports escapes in transform replace string literals", () => {
+    const root = html(`<div><span>\\nvalue</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        text: {
+          type: "string",
+          selector: "span",
+          transform: `replace("\\\\n", "\\n")`,
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ text: "\nvalue" });
+  });
+
+  it("runs piped transform steps left to right", () => {
+    const root = html(`<div><span>prefix: 42</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        value: {
+          type: "string",
+          selector: "span",
+          transform: `replace("prefix: ", "")|replace("2", "9")`,
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ value: "49" });
+  });
+
+  it("does not split transform pipelines on pipes inside quoted strings", () => {
+    const root = html(`<div><span>a|b</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        text: {
+          type: "string",
+          selector: "span",
+          transform: `replace("|", "/")`,
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ text: "a/b" });
+  });
+
+  it("treats backslash-pipe as a literal pipe inside transform steps", () => {
+    const root = html(`<div><span>a|b</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        text: {
+          type: "string",
+          selector: "span",
+          transform: `replace("a\\|b", "c")`,
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ text: "c" });
+  });
+
+  it("applies transform before boolean coercion", () => {
+    const root = html(`<div><span>Payment: yes</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        verified: {
+          type: "boolean",
+          selector: "span",
+          transform: `replace(/^Payment:\\s*/, "")`,
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ verified: true });
+  });
+
+  it("applies transform before number coercion", () => {
+    const root = html(`<div><span>Rate: 42.5/hr</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        rate: {
+          type: "number",
+          selector: "span",
+          transform: "replace(/^Rate:\\s*/, '')",
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ rate: 42.5 });
+  });
+
+  it("applies transform then parse currency in sequence", () => {
+    const root = html(`<div><span>Total: $1,200</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        total: {
+          type: "number",
+          selector: "span",
+          transform: `replace("Total: ", "")`,
+          parse: "currency",
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ total: 1200 });
+  });
+
+  it("applies transform replace before parse currency on cleaned digits", () => {
+    const root = html(`<div><span>Total: $1,200</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        total: {
+          type: "number",
+          selector: "span",
+          transform: "replace(/[^\\d.]/g, '')",
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ total: 1200 });
+  });
+
   it("trims extracted text", () => {
     const root = html(`<div><p>  spaced value  </p></div>`);
     const schema: JsonObjectSchema = {

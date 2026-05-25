@@ -5,8 +5,8 @@ import fs from "fs-extra";
 import path from "path";
 import { fileURLToPath } from "node:url";
 
-/** JSDoc tags (e.g. `@selector h1`, `@parse currency`) copied into the generated JSON Schema. */
-const EXTRA_JSDOC_TAGS = ["selector", "parse"];
+/** JSDoc tags (e.g. `@selector h1`, `@transform replace(...)`, `@parse currency`) copied into the generated JSON Schema. */
+const EXTRA_JSDOC_TAGS = ["selector", "transform", "parse"];
 
 const SCHEMA_TYPES = [
   { type: "JobObservedData", exportName: "JOB_OBSERVED_DATA_JSON_SCHEMA" },
@@ -40,7 +40,7 @@ function stripSchemaForValidation(node) {
   const cleaned = {};
 
   for (const [key, value] of Object.entries(node)) {
-    if (key === "$schema" || key === "selector" || key === "parse") {
+    if (key === "$schema" || key === "selector" || key === "parse" || key === "transform") {
       continue;
     }
     cleaned[key] = stripSchemaForValidation(value);

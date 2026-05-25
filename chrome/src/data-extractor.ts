@@ -29,7 +29,7 @@ export function stripSchemaForValidation(node: unknown): unknown {
   const cleaned: Record<string, unknown> = {};
 
   for (const [key, value] of Object.entries(record)) {
-    if (key === "$schema" || key === "selector" || key === "parse") {
+    if (key === "$schema" || key === "selector" || key === "parse" || key === "transform") {
       continue;
     }
     cleaned[key] = stripSchemaForValidation(value);
@@ -66,7 +66,16 @@ export const workHistoryItemObservedDataValidator = toSchemaValidator(
 
 export type ParseKind = "currency" | "percentage";
 
-export type JsonSchemaNode = JsonObjectSchema | JsonArraySchema | JsonLeafSchema | boolean;
+export type JsonRefSchema = {
+  $ref: string;
+};
+
+export type JsonSchemaNode =
+  | JsonObjectSchema
+  | JsonArraySchema
+  | JsonLeafSchema
+  | JsonRefSchema
+  | boolean;
 
 export type JsonObjectSchema = {
   type: "object";
@@ -87,7 +96,10 @@ export type JsonArraySchema = {
 export type JsonLeafSchema = {
   type: "string" | "number" | "integer" | "boolean";
   selector?: string;
-  parse?: ParseKind;
+  /** Pipe-separated steps applied to DOM text before type coercion, e.g. replace(...)|replace(...). */
+  transform?: string;
+  /** Pipe-separated type coercion steps applied after transform, e.g. currency|percentage. */
+  parse?: string;
   enum?: readonly string[];
   [key: string]: unknown;
 };
@@ -198,16 +210,339 @@ function parseBoolean(text: string): boolean | undefined {
   return undefined;
 }
 
-function parseNumber(text: string, parseKind?: ParseKind): number | undefined {
-  if (parseKind === "currency") {
+function parseNumber(text: string, parseAttr?: string): number | undefined {
+  if (parseAttr === "currency") {
     return parseCurrency(text);
   }
-  if (parseKind === "percentage") {
+  if (parseAttr === "percentage") {
     return parsePercentage(text);
   }
 
   const parsed = Number.parseFloat(trimText(text).replace(/,/g, ""));
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function readQuotedString(
+  input: string,
+  start: number,
+): { value: string; end: number } | undefined {
+  const quote = input[start];
+  if (quote !== '"' && quote !== "'") {
+    return undefined;
+  }
+
+  let value = "";
+  let index = start + 1;
+
+  while (index < input.length) {
+    const character = input[index];
+    if (character === "\\") {
+      if (index + 1 >= input.length) {
+        return undefined;
+      }
+
+      const escaped = input[index + 1];
+      if (escaped === "n") {
+        value += "\n";
+      } else if (escaped === "t") {
+        value += "\t";
+      } else if (escaped === "r") {
+        value += "\r";
+      } else if (
+        escaped === "\\" ||
+        escaped === '"' ||
+        escaped === "'" ||
+        escaped === "|"
+      ) {
+        value += escaped;
+      } else {
+        return undefined;
+      }
+
+      index += 2;
+      continue;
+    }
+
+    if (character === quote) {
+      return { value, end: index + 1 };
+    }
+
+    value += character;
+    index += 1;
+  }
+
+  return undefined;
+}
+
+function readRegexLiteral(
+  input: string,
+  start: number,
+): { pattern: RegExp; end: number } | undefined {
+  if (input[start] !== "/") {
+    return undefined;
+  }
+
+  let patternSource = "";
+  let index = start + 1;
+
+  while (index < input.length) {
+    const character = input[index];
+    if (character === "\\") {
+      if (index + 1 >= input.length) {
+        return undefined;
+      }
+
+      patternSource += character + input[index + 1];
+      index += 2;
+      continue;
+    }
+
+    if (character === "/") {
+      let flags = "";
+      while (index + 1 < input.length && /[dgimsuy]/.test(input[index + 1] ?? "")) {
+        index += 1;
+        flags += input[index];
+      }
+
+      try {
+        return { pattern: new RegExp(patternSource, flags), end: index + 1 };
+      } catch {
+        return undefined;
+      }
+    }
+
+    patternSource += character;
+    index += 1;
+  }
+
+  return undefined;
+}
+
+function readReplaceFirstArg(
+  input: string,
+  start: number,
+): { pattern: RegExp | string; end: number } | undefined {
+  if (input[start] === "/") {
+    const regex = readRegexLiteral(input, start);
+    if (!regex) {
+      return undefined;
+    }
+
+    return { pattern: regex.pattern, end: regex.end };
+  }
+
+  const literal = readQuotedString(input, start);
+  if (!literal) {
+    return undefined;
+  }
+
+  return { pattern: literal.value, end: literal.end };
+}
+
+function parseReplaceCall(
+  parseAttr: string,
+): { pattern: RegExp | string; replacement: string } | undefined {
+  const trimmed = parseAttr.trim();
+  const header = /^replace\s*\(/i.exec(trimmed);
+  if (!header) {
+    return undefined;
+  }
+
+  let index = header[0].length;
+  while (index < trimmed.length && /\s/.test(trimmed[index] ?? "")) {
+    index += 1;
+  }
+
+  const firstArg = readReplaceFirstArg(trimmed, index);
+  if (!firstArg) {
+    return undefined;
+  }
+
+  index = firstArg.end;
+  while (index < trimmed.length && /\s/.test(trimmed[index] ?? "")) {
+    index += 1;
+  }
+
+  if (trimmed[index] !== ",") {
+    return undefined;
+  }
+
+  index += 1;
+  while (index < trimmed.length && /\s/.test(trimmed[index] ?? "")) {
+    index += 1;
+  }
+
+  const secondArg = readQuotedString(trimmed, index);
+  if (!secondArg) {
+    return undefined;
+  }
+
+  index = secondArg.end;
+  while (index < trimmed.length && /\s/.test(trimmed[index] ?? "")) {
+    index += 1;
+  }
+
+  if (trimmed[index] !== ")" || index + 1 !== trimmed.length) {
+    return undefined;
+  }
+
+  return { pattern: firstArg.pattern, replacement: secondArg.value };
+}
+
+function applyReplace(
+  text: string,
+  pattern: RegExp | string,
+  replacement: string,
+): string {
+  if (pattern instanceof RegExp) {
+    return text.replace(pattern, replacement);
+  }
+
+  return text.replace(pattern, replacement);
+}
+
+function splitPipeline(attr: string): string[] {
+  const segments: string[] = [];
+  let current = "";
+  let index = 0;
+  let parenDepth = 0;
+  let quote: '"' | "'" | undefined;
+  let inRegex = false;
+
+  while (index < attr.length) {
+    const character = attr[index];
+
+    if (quote) {
+      if (character === "\\" && index + 1 < attr.length) {
+        current += character + attr[index + 1];
+        index += 2;
+        continue;
+      }
+      if (character === quote) {
+        quote = undefined;
+      }
+      current += character;
+      index += 1;
+      continue;
+    }
+
+    if (inRegex) {
+      if (character === "\\" && index + 1 < attr.length) {
+        current += character + attr[index + 1];
+        index += 2;
+        continue;
+      }
+      if (character === "/") {
+        inRegex = false;
+      }
+      current += character;
+      index += 1;
+      continue;
+    }
+
+    if (character === '"' || character === "'") {
+      quote = character;
+      current += character;
+      index += 1;
+      continue;
+    }
+
+    if (character === "/") {
+      inRegex = true;
+      current += character;
+      index += 1;
+      continue;
+    }
+
+    if (character === "(") {
+      parenDepth += 1;
+      current += character;
+      index += 1;
+      continue;
+    }
+
+    if (character === ")") {
+      parenDepth = Math.max(0, parenDepth - 1);
+      current += character;
+      index += 1;
+      continue;
+    }
+
+    if (character === "\\" && attr[index + 1] === "|") {
+      current += "|";
+      index += 2;
+      continue;
+    }
+
+    if (character === "|" && parenDepth === 0 && !quote) {
+      const trimmed = current.trim();
+      if (trimmed.length > 0) {
+        segments.push(trimmed);
+      }
+      current = "";
+      index += 1;
+      continue;
+    }
+
+    current += character;
+    index += 1;
+  }
+
+  const trimmed = current.trim();
+  if (trimmed.length > 0) {
+    segments.push(trimmed);
+  }
+
+  return segments;
+}
+
+function applyTransformStep(text: string, step: string): string {
+  const replaceCall = parseReplaceCall(step);
+  if (replaceCall) {
+    return applyReplace(text, replaceCall.pattern, replaceCall.replacement);
+  }
+
+  return text;
+}
+
+function applyTransformPipeline(text: string, transformAttr?: string): string {
+  if (!transformAttr) {
+    return text;
+  }
+
+  let working = text;
+  for (const step of splitPipeline(transformAttr)) {
+    working = applyTransformStep(working, step);
+  }
+
+  return working;
+}
+
+function parseNumberWithPipeline(text: string, parseAttr?: string): number | undefined {
+  if (!parseAttr) {
+    return parseNumber(text);
+  }
+
+  let working = trimText(text);
+  let parsed: number | undefined;
+
+  for (const step of splitPipeline(parseAttr)) {
+    if (step === "currency") {
+      parsed = parseCurrency(working);
+    } else if (step === "percentage") {
+      parsed = parsePercentage(working);
+    } else {
+      return undefined;
+    }
+
+    if (parsed === undefined) {
+      return undefined;
+    }
+
+    working = String(parsed);
+  }
+
+  return parsed;
 }
 
 function parseEnum(text: string, enumValues: readonly string[]): string | undefined {
@@ -223,18 +558,20 @@ function parseEnum(text: string, enumValues: readonly string[]): string | undefi
 }
 
 function parseLeafValue(text: string, schema: JsonLeafSchema): unknown | undefined {
+  const trimmed = trimText(text);
+  const transformed = applyTransformPipeline(trimmed, schema.transform);
   const type = schema.type;
 
   if (type === "boolean") {
-    return parseBoolean(text);
+    return parseBoolean(transformed);
   }
 
   if (schema.enum) {
-    return parseEnum(text, schema.enum);
+    return parseEnum(transformed, schema.enum);
   }
 
   if (type === "number" || type === "integer") {
-    const parsed = parseNumber(text, schema.parse);
+    const parsed = parseNumberWithPipeline(transformed, schema.parse);
     if (parsed === undefined) {
       return undefined;
     }
@@ -245,8 +582,7 @@ function parseLeafValue(text: string, schema: JsonLeafSchema): unknown | undefin
   }
 
   if (type === "string") {
-    const trimmed = trimText(text);
-    return trimmed.length === 0 ? undefined : trimmed;
+    return transformed.length === 0 ? undefined : transformed;
   }
 
   return undefined;
