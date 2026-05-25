@@ -5,8 +5,8 @@ import fs from "fs-extra";
 import path from "path";
 import { fileURLToPath } from "node:url";
 
-/** JSDoc tags (e.g. `@selector h1`, `@transform replace(...)`, `@parse currency`) copied into the generated JSON Schema. */
-const EXTRA_JSDOC_TAGS = ["selector", "transform", "parse"];
+/** JSDoc tags (e.g. `@selector h1`, `@branch .panel`, `@transform replace(...)`, `@parse currency`) copied into the generated JSON Schema. */
+const EXTRA_JSDOC_TAGS = ["selector", "branch", "transform", "parse"];
 
 const SCHEMA_TYPES = [
   { type: "JobObservedData", exportName: "JOB_OBSERVED_DATA_JSON_SCHEMA" },
@@ -18,10 +18,16 @@ const SCHEMA_TYPES = [
 
 const VALIDATOR_EXPORTS = [
   { type: "JobObservedData", fnName: "validateJobObservedData" },
-  { type: "WorkHistoryItemObservedData", fnName: "validateWorkHistoryItemObservedData" },
+  {
+    type: "WorkHistoryItemObservedData",
+    fnName: "validateWorkHistoryItemObservedData",
+  },
 ];
 
-const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const packageRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
 const schemaSource = path.join(packageRoot, "src/schemas/job.ts");
 const tsconfig = path.join(packageRoot, "tsconfig.json");
 const schemaOutFile = path.join(packageRoot, "generated/job-schema.ts");
@@ -40,7 +46,13 @@ function stripSchemaForValidation(node) {
   const cleaned = {};
 
   for (const [key, value] of Object.entries(node)) {
-    if (key === "$schema" || key === "selector" || key === "parse" || key === "transform") {
+    if (
+      key === "$schema" ||
+      key === "selector" ||
+      key === "branch" ||
+      key === "parse" ||
+      key === "transform"
+    ) {
       continue;
     }
     cleaned[key] = stripSchemaForValidation(value);

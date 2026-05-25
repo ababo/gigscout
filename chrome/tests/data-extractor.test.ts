@@ -282,6 +282,269 @@ describe("extractData", () => {
     expect(extractData(root, schema)).toEqual({ title: "spaced value" });
   });
 
+  it("preserves selector and transform on properties that $ref an enum definition", () => {
+    const root = html(`
+      <div class="job-details">
+        <span data-test="job-metrics-workload">Less than 30 hrs/week</span>
+      </div>
+    `);
+
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        numWeekHours: {
+          $ref: "#/definitions/NumWeekHours",
+          selector: '[data-test="job-metrics-workload"]',
+          transform: `replace("Less than 30 hrs/week", "less_than_30")`,
+        },
+      },
+      definitions: {
+        NumWeekHours: {
+          type: "string",
+          enum: ["less_than_30", "more_than_30", "to_be_determined"],
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({
+      numWeekHours: "less_than_30",
+    });
+  });
+
+  it("extracts the first union arm whose @branch selector matches in scope", () => {
+    const root = html(`
+      <div class="panel">
+        <div class="foo-panel"></div>
+        <span class="foo-val">42</span>
+      </div>
+    `);
+
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        buzz: { $ref: "#/definitions/Buzz" },
+      },
+      definitions: {
+        Buzz: {
+          anyOf: [{ $ref: "#/definitions/Foo" }, { $ref: "#/definitions/Bar" }],
+        },
+        Foo: {
+          type: "object",
+          branch: ".foo-panel",
+          properties: {
+            type: { type: "string", const: "foo" },
+            foo: { type: "number", selector: ".foo-val" },
+          },
+          required: ["type", "foo"],
+        },
+        Bar: {
+          type: "object",
+          branch: ".bar-panel",
+          properties: {
+            type: { type: "string", const: "bar" },
+            bar: { type: "string", selector: ".bar-val" },
+          },
+          required: ["type", "bar"],
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({
+      buzz: { type: "foo", foo: 42 },
+    });
+  });
+
+  it("extracts the second union arm when only its @branch selector matches", () => {
+    const root = html(`
+      <div class="panel">
+        <div class="bar-panel"></div>
+        <span class="bar-val">hello</span>
+      </div>
+    `);
+
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        buzz: { $ref: "#/definitions/Buzz" },
+      },
+      definitions: {
+        Buzz: {
+          anyOf: [{ $ref: "#/definitions/Foo" }, { $ref: "#/definitions/Bar" }],
+        },
+        Foo: {
+          type: "object",
+          branch: ".foo-panel",
+          properties: {
+            type: { type: "string", const: "foo" },
+            foo: { type: "number", selector: ".foo-val" },
+          },
+          required: ["type", "foo"],
+        },
+        Bar: {
+          type: "object",
+          branch: ".bar-panel",
+          properties: {
+            type: { type: "string", const: "bar" },
+            bar: { type: "string", selector: ".bar-val" },
+          },
+          required: ["type", "bar"],
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({
+      buzz: { type: "bar", bar: "hello" },
+    });
+  });
+
+  it("prefers the first union arm when multiple @branch selectors match", () => {
+    const root = html(`
+      <div class="panel">
+        <div class="foo-panel"></div>
+        <div class="bar-panel"></div>
+        <span class="foo-val">1</span>
+        <span class="bar-val">2</span>
+      </div>
+    `);
+
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        buzz: { $ref: "#/definitions/Buzz" },
+      },
+      definitions: {
+        Buzz: {
+          anyOf: [{ $ref: "#/definitions/Foo" }, { $ref: "#/definitions/Bar" }],
+        },
+        Foo: {
+          type: "object",
+          branch: ".foo-panel",
+          properties: {
+            type: { type: "string", const: "foo" },
+            foo: { type: "number", selector: ".foo-val" },
+          },
+          required: ["type", "foo"],
+        },
+        Bar: {
+          type: "object",
+          branch: ".bar-panel",
+          properties: {
+            type: { type: "string", const: "bar" },
+            bar: { type: "string", selector: ".bar-val" },
+          },
+          required: ["type", "bar"],
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({
+      buzz: { type: "foo", foo: 1 },
+    });
+  });
+
+  it("skips union arms without a @branch selector", () => {
+    const root = html(`
+      <div class="panel">
+        <div class="bar-panel"></div>
+        <span class="bar-val">hello</span>
+      </div>
+    `);
+
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        buzz: { $ref: "#/definitions/Buzz" },
+      },
+      definitions: {
+        Buzz: {
+          anyOf: [{ $ref: "#/definitions/Foo" }, { $ref: "#/definitions/Bar" }],
+        },
+        Foo: {
+          type: "object",
+          properties: {
+            type: { type: "string", const: "foo" },
+            foo: { type: "number", selector: ".foo-val" },
+          },
+          required: ["type", "foo"],
+        },
+        Bar: {
+          type: "object",
+          branch: ".bar-panel",
+          properties: {
+            type: { type: "string", const: "bar" },
+            bar: { type: "string", selector: ".bar-val" },
+          },
+          required: ["type", "bar"],
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({
+      buzz: { type: "bar", bar: "hello" },
+    });
+  });
+
+  it("omits union fields when no @branch selector matches", () => {
+    const root = html(`<div class="panel"><p>other</p></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        buzz: { $ref: "#/definitions/Buzz" },
+      },
+      definitions: {
+        Buzz: {
+          anyOf: [{ $ref: "#/definitions/Foo" }, { $ref: "#/definitions/Bar" }],
+        },
+        Foo: {
+          type: "object",
+          branch: ".foo-panel",
+          properties: {
+            type: { type: "string", const: "foo" },
+            foo: { type: "number", selector: ".foo-val" },
+          },
+          required: ["type", "foo"],
+        },
+        Bar: {
+          type: "object",
+          branch: ".bar-panel",
+          properties: {
+            type: { type: "string", const: "bar" },
+            bar: { type: "string", selector: ".bar-val" },
+          },
+          required: ["type", "bar"],
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({});
+  });
+
+  it("assigns const properties unconditionally without selectors", () => {
+    const root = html(`<div class="panel"><span class="type">wrong</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        type: { type: "string", const: "foo" },
+        title: { type: "string", selector: "h1" },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ type: "foo" });
+  });
+
+  it("assigns const-only schema values without a type field", () => {
+    const root = html(`<div class="panel"></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        kind: { const: "hourly" },
+        rate: { type: "number", selector: ".rate" },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ kind: "hourly" });
+  });
+
   it("resolves definition refs and extracts empty nested objects", () => {
     const root = html(`
       <div class="job-details">

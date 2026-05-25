@@ -29,7 +29,13 @@ export function stripSchemaForValidation(node: unknown): unknown {
   const cleaned: Record<string, unknown> = {};
 
   for (const [key, value] of Object.entries(record)) {
-    if (key === "$schema" || key === "selector" || key === "parse" || key === "transform") {
+    if (
+      key === "$schema" ||
+      key === "selector" ||
+      key === "parse" ||
+      key === "transform" ||
+      key === "branch"
+    ) {
       continue;
     }
     cleaned[key] = stripSchemaForValidation(value);
@@ -68,6 +74,9 @@ export type ParseKind = "currency" | "percentage";
 
 export type JsonRefSchema = {
   $ref: string;
+  selector?: string;
+  transform?: string;
+  parse?: string;
 };
 
 export type JsonSchemaNode =
@@ -75,11 +84,20 @@ export type JsonSchemaNode =
   | JsonArraySchema
   | JsonLeafSchema
   | JsonRefSchema
+  | JsonUnionSchema
   | boolean;
+
+export type JsonUnionSchema = {
+  anyOf?: readonly JsonSchemaNode[];
+  oneOf?: readonly JsonSchemaNode[];
+  [key: string]: unknown;
+};
 
 export type JsonObjectSchema = {
   type: "object";
   selector?: string;
+  /** When set on a union member object, that arm is used when this selector matches in scope. */
+  branch?: string;
   properties?: Readonly<Record<string, JsonSchemaNode>>;
   required?: readonly string[];
   additionalProperties?: boolean;
@@ -626,6 +644,29 @@ function schemaContextFromRoot(schema: JsonObjectSchema): SchemaContext {
   return { definitions: {} };
 }
 
+const EXTRACTION_ANNOTATION_KEYS = ["selector", "transform", "parse"] as const;
+
+function mergeExtractionAnnotations(
+  source: Record<string, unknown>,
+  target: JsonSchemaNode,
+): JsonSchemaNode {
+  if (typeof target === "boolean") {
+    return target;
+  }
+
+  const merged: Record<string, unknown> = {
+    ...(target as Record<string, unknown>),
+  };
+
+  for (const key of EXTRACTION_ANNOTATION_KEYS) {
+    if (source[key] !== undefined) {
+      merged[key] = source[key];
+    }
+  }
+
+  return merged as JsonSchemaNode;
+}
+
 function resolveSchemaNode(
   schema: JsonSchemaNode,
   context: SchemaContext,
@@ -634,12 +675,14 @@ function resolveSchemaNode(
     return schema;
   }
 
-  const ref = (schema as { $ref?: string }).$ref;
+  const record = schema as Record<string, unknown>;
+  const ref = record.$ref;
   if (typeof ref === "string" && ref.startsWith("#/definitions/")) {
     const name = ref.slice("#/definitions/".length);
     const resolved = context.definitions[name];
     if (resolved !== undefined) {
-      return resolveSchemaNode(resolved, context);
+      const resolvedNode = resolveSchemaNode(resolved, context);
+      return mergeExtractionAnnotations(record, resolvedNode);
     }
   }
 
@@ -667,6 +710,94 @@ function extractLeaf(
   return parseLeafValue(getElementText(element), schema);
 }
 
+function getUnionVariants(schema: JsonSchemaNode): readonly JsonSchemaNode[] | undefined {
+  if (typeof schema === "boolean") {
+    return undefined;
+  }
+
+  const record = schema as JsonUnionSchema;
+  if (Array.isArray(record.anyOf) && record.anyOf.length > 0) {
+    return record.anyOf;
+  }
+  if (Array.isArray(record.oneOf) && record.oneOf.length > 0) {
+    return record.oneOf;
+  }
+
+  return undefined;
+}
+
+function getSchemaConst(
+  propertySchema: JsonSchemaNode,
+  context: SchemaContext,
+): unknown | undefined {
+  const resolved = resolveSchemaNode(propertySchema, context);
+  if (typeof resolved === "boolean") {
+    return undefined;
+  }
+
+  const constValue = (resolved as { const?: unknown }).const;
+  return constValue === undefined ? undefined : constValue;
+}
+
+function injectConstProperties(
+  result: Record<string, unknown>,
+  schema: JsonObjectSchema,
+  context: SchemaContext,
+): Record<string, unknown> {
+  const enriched = { ...result };
+
+  for (const [key, propertySchema] of Object.entries(schema.properties ?? {})) {
+    const constValue = getSchemaConst(propertySchema, context);
+    if (constValue !== undefined) {
+      enriched[key] = constValue;
+    }
+  }
+
+  return enriched;
+}
+
+function getBranchSelector(schema: JsonObjectSchema): string | undefined {
+  const branch = schema.branch;
+  return typeof branch === "string" && branch.length > 0 ? branch : undefined;
+}
+
+function extractUnion(
+  scope: HTMLElement,
+  schema: JsonSchemaNode,
+  context: SchemaContext,
+): Record<string, unknown> | undefined {
+  const variants = getUnionVariants(schema);
+  if (!variants) {
+    return undefined;
+  }
+
+  for (const variant of variants) {
+    const resolved = resolveSchemaNode(variant, context);
+    if (normalizeType(resolved) !== "object") {
+      continue;
+    }
+
+    const objectSchema = resolved as JsonObjectSchema;
+    const branchSelector = getBranchSelector(objectSchema);
+    if (!branchSelector) {
+      continue;
+    }
+
+    if (!queryHTMLElement(scope, branchSelector)) {
+      continue;
+    }
+
+    const extracted = extractObject(scope, objectSchema, context);
+    if (!extracted) {
+      continue;
+    }
+
+    return extracted;
+  }
+
+  return undefined;
+}
+
 function extractObject(
   scope: HTMLElement,
   schema: JsonObjectSchema,
@@ -691,7 +822,8 @@ function extractObject(
     }
   }
 
-  return Object.keys(result).length > 0 ? result : undefined;
+  const enriched = injectConstProperties(result, schema, context);
+  return Object.keys(enriched).length > 0 ? enriched : undefined;
 }
 
 function extractArray(
@@ -737,7 +869,17 @@ function extractFromScope(
     return undefined;
   }
 
+  const constValue = getSchemaConst(schema, schemaContext);
+  if (constValue !== undefined) {
+    return constValue;
+  }
+
   const resolved = resolveSchemaNode(schema, schemaContext);
+  const unionVariants = getUnionVariants(resolved);
+  if (unionVariants) {
+    return extractUnion(scope, resolved, schemaContext);
+  }
+
   const type = normalizeType(resolved);
   if (type === "object") {
     return extractObject(scope, resolved as JsonObjectSchema, schemaContext);
