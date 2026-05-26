@@ -2,6 +2,7 @@ import {
   DataExtractionError,
   extractAndValidate,
   jobObservedDataValidator,
+  logExtractedValidationFailure,
 } from "./data-extractor";
 import { JOB_OBSERVED_DATA_JSON_SCHEMA } from "../generated/job-schema";
 import { hashToDecimalString, stableStringify } from "./hash";
@@ -242,8 +243,9 @@ function createJobSend() {
       );
     } catch (error) {
       if (error instanceof DataExtractionError) {
-        console.error(
-          `failed to extract job ${key}: ${error.message}`,
+        logExtractedValidationFailure(
+          `job ${key}`,
+          error.extractedData,
           error.validationErrors,
         );
         return;

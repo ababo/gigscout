@@ -44,14 +44,46 @@ export function stripSchemaForValidation(node: unknown): unknown {
   return cleaned;
 }
 
+function formatValidationErrorLine(error: ValidationError): string {
+  const path = error.instancePath || "/";
+  const message = error.message ?? error.keyword;
+  return `${path} ${message}`;
+}
+
 function formatValidationErrors(errors: ValidationError[]): string {
-  return errors
-    .map((error) => {
-      const path = error.instancePath || "/";
-      const message = error.message ?? error.keyword;
-      return `${path} ${message}`;
-    })
-    .join("; ");
+  return errors.map(formatValidationErrorLine).join("; ");
+}
+
+function snapshotForValidationLog(data: unknown): unknown {
+  try {
+    const snapshot = JSON.parse(JSON.stringify(data)) as Record<string, unknown>;
+    const job = snapshot.job;
+    if (job && typeof job === "object" && !Array.isArray(job)) {
+      const description = (job as Record<string, unknown>).description;
+      if (typeof description === "string" && description.length > 300) {
+        (job as Record<string, unknown>).description =
+          `${description.slice(0, 300)}… [truncated for log]`;
+      }
+    }
+    return snapshot;
+  } catch {
+    return data;
+  }
+}
+
+/** Single validation failure log (one console.error, no duplicate dumps). */
+export function logExtractedValidationFailure(
+  label: string,
+  extractedData: unknown,
+  errors: ValidationError[],
+): void {
+  const errorLines = errors.map((error) => `  - ${formatValidationErrorLine(error)}`);
+  const payload = snapshotForValidationLog(extractedData);
+  console.error(
+    `[gigscout] ${label}: validation failed\n` +
+      `Errors:\n${errorLines.join("\n")}\n` +
+      `Extracted data:\n${JSON.stringify(payload, null, 2)}`,
+  );
 }
 
 function toSchemaValidator(validate: {
@@ -124,11 +156,17 @@ export type JsonLeafSchema = {
 
 export class DataExtractionError extends Error {
   readonly validationErrors: ValidationError[];
+  readonly extractedData: unknown;
 
-  constructor(message: string, validationErrors: ValidationError[] = []) {
+  constructor(
+    message: string,
+    validationErrors: ValidationError[] = [],
+    extractedData?: unknown,
+  ) {
     super(message);
     this.name = "DataExtractionError";
     this.validationErrors = validationErrors;
+    this.extractedData = extractedData;
   }
 }
 
@@ -925,6 +963,7 @@ export function extractAndValidate(
     throw new DataExtractionError(
       `Extracted data failed schema validation: ${formatValidationErrors(validation.errors)}`,
       validation.errors,
+      data,
     );
   }
 
