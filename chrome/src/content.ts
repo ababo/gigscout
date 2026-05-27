@@ -92,6 +92,15 @@ function extractJobIdFromPage(): string | null {
   return extractJobIdFromJobLinkInput() ?? extractJobIdFromPath(getUrlPath());
 }
 
+function getUserId(): string | null {
+  const link = document.querySelector<HTMLAnchorElement>(".nav-user-info-link");
+  if (!link) {
+    return null;
+  }
+
+  return extractJobIdFromPath(link.getAttribute("href") ?? link.href);
+}
+
 function extractFreelancerIdFromWorkItem(item: HTMLElement): string | null {
   const link = item.querySelector<HTMLAnchorElement>(
     'a[href*="/freelancers/~"]',
@@ -228,6 +237,10 @@ function createJobSend() {
   return (key: string) => {
     const state = elements.get(key);
     if (!state) {
+      return;
+    }
+
+    if (getUserId() === null) {
       return;
     }
 
