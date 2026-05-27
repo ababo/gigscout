@@ -1,13 +1,18 @@
 import {
   DataExtractionError,
   extractAndValidate,
+  jobActivityObservedDataValidator,
   jobObservedDataValidator,
   logExtractedValidationFailure,
 } from "./data-extractor";
-import { JOB_OBSERVED_DATA_JSON_SCHEMA } from "../generated/job-schema";
+import {
+  JOB_ACTIVITY_OBSERVED_DATA_JSON_SCHEMA,
+  JOB_OBSERVED_DATA_JSON_SCHEMA,
+} from "../generated/job-schema";
 import { hashToDecimalString, stableStringify } from "./hash";
 import { MessageType } from "./message";
 import type {
+  JobActivityObservedData,
   JobObservedData,
   Message,
   WorkHistoryItemObservedData,
@@ -233,11 +238,18 @@ function createJobSend() {
         jobObservedDataValidator,
       ) as JobObservedData;
 
+      const activityObservedData = extractAndValidate(
+        state.element,
+        JOB_ACTIVITY_OBSERVED_DATA_JSON_SCHEMA,
+        jobActivityObservedDataValidator,
+      ) as JobActivityObservedData;
+
       sendMessageToBackground(
         {
           type: MessageType.JOB_DISCOVERED,
           id: key,
           observedData,
+          activityObservedData,
         },
         true,
       );

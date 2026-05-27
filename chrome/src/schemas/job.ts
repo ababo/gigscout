@@ -71,7 +71,7 @@ type PreferredQualification = {
    */
   key: string;
   /**
-   * @selector span, span:last-child
+   * @selector li:has(strong) > span, .qualifications-value
    */
   value: string;
 };
@@ -120,7 +120,7 @@ export type JobObservedDetails = {
    */
   mandatorySkills?: string[];
   /**
-   * @selector section:has(.skills-list) > div > div:last-child > div > span, [data-test=expertise-group-nice-to-have] .ngm-tag-skill
+   * @selector section:has(.skills-list) > div > div:nth-child(2) > div > span, [data-test=expertise-group-nice-to-have] .ngm-tag-skill
    */
   niceToHaveSkills?: string[];
   /**
@@ -152,7 +152,7 @@ export type JobClientObservedDetails = {
    */
   rating?: number;
   /**
-   * @minimum 1
+   * @minimum 0
    * @selector .rating > span, [data-test=about-client-rating]
    * @transform replace(/^.* of (\d+) reviews$/, "$1")
    */
@@ -170,7 +170,7 @@ export type JobClientObservedDetails = {
    * @selector [data-qa=client-job-posting-stats] > strong, [data-test=about-client-job-stats] > div:first-child
    * @transform replace(/^(\d+) jobs posted$/, "$1")
    */
-  jobsPosted: number;
+  jobsPosted?: number;
   /**
    * @minimum 0
    * @maximum 1
@@ -226,6 +226,43 @@ export type JobClientObservedDetails = {
 export type JobObservedData = {
   job: JobObservedDetails;
   client: JobClientObservedDetails;
+};
+
+type ClientActivity = {
+  /**
+   * @selector .title, span:first-child
+   * @transform replace(":", "")
+   */
+  key: string;
+  /**
+   * @selector .value, .client-activity-value
+   */
+  value: string;
+};
+
+export type JobActivityObservedData = {
+  /**
+   * @selector .client-activity-items > li, .client-activity-item
+   */
+  clientActivities: ClientActivity[];
+  /**
+   * @selector section h5 strong, [data-test="bids-high"] > span:last-child
+   * @transform replace(/^.*?High\s*\$([\d,]+(?:\.\d+)?).*$/, "$1")
+   * @parse currency
+   */
+  bidHigh?: number;
+  /**
+   * @selector section h5 strong, [data-test="bids-avg"] > span:last-child
+   * @transform replace(/^.*?Avg\s*\$([\d,]+(?:\.\d+)?).*$/, "$1")
+   * @parse currency
+   */
+  bidAverage?: number;
+  /**
+   * @selector section h5 strong, [data-test="bids-low"] > span:last-child
+   * @transform replace(/^.*?Low\s*\$([\d,]+(?:\.\d+)?).*$/, "$1")
+   * @parse currency
+   */
+  bidLow?: number;
 };
 
 export type WorkHistoryItemObservedData = Record<string, never>;

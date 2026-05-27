@@ -1,6 +1,14 @@
-import type { JobObservedData, WorkHistoryItemObservedData } from "./schemas/job";
+import type {
+  JobActivityObservedData,
+  JobObservedData,
+  WorkHistoryItemObservedData,
+} from "./schemas/job";
 
-export type { JobObservedData, WorkHistoryItemObservedData };
+export type {
+  JobActivityObservedData,
+  JobObservedData,
+  WorkHistoryItemObservedData,
+};
 
 export enum MessageType {
   JOB_DISCOVERED = "job_discovered",
@@ -15,6 +23,7 @@ export type JobDiscoveredMessage = {
   type: typeof MessageType.JOB_DISCOVERED;
   id: string;
   observedData: JobObservedData;
+  activityObservedData: JobActivityObservedData;
 };
 
 export type WorkHistoryItemDiscoveredMessage = {

@@ -94,14 +94,14 @@ describe("extractData", () => {
   });
 
   it("applies transform replace with a regex pattern", () => {
-    const root = html(`<div><span class="posted">Posted 2 days ago</span></div>`);
+    const root = html(`<div><span class="stamp">Prefix 2 days ago</span></div>`);
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
         age: {
           type: "string",
-          selector: ".posted",
-          transform: "replace(/^Posted\\s+/, '')",
+          selector: ".stamp",
+          transform: "replace(/^Prefix\\s+/, '')",
         },
       },
     };
@@ -110,14 +110,14 @@ describe("extractData", () => {
   });
 
   it("applies transform replace with a string literal pattern", () => {
-    const root = html(`<div><span>Posted hello</span></div>`);
+    const root = html(`<div><span>Prefix hello</span></div>`);
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
         text: {
           type: "string",
           selector: "span",
-          transform: `replace("Posted ", "")`,
+          transform: `replace("Prefix ", "")`,
         },
       },
     };
@@ -133,7 +133,7 @@ describe("extractData", () => {
         text: {
           type: "string",
           selector: "span",
-          transform: "replace(/^Posted\\s+/, '')",
+          transform: "replace(/^Prefix\\s+/, '')",
         },
       },
     };
@@ -284,30 +284,30 @@ describe("extractData", () => {
 
   it("preserves selector and transform on properties that $ref an enum definition", () => {
     const root = html(`
-      <div class="job-details">
-        <span data-test="job-metrics-workload">Less than 30 hrs/week</span>
+      <div class="panel">
+        <span class="metric">size small</span>
       </div>
     `);
 
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
-        numWeekHours: {
-          $ref: "#/definitions/NumWeekHours",
-          selector: '[data-test="job-metrics-workload"]',
-          transform: `replace("Less than 30 hrs/week", "less_than_30")`,
+        size: {
+          $ref: "#/definitions/SizeLabel",
+          selector: ".metric",
+          transform: `replace("size small", "small")`,
         },
       },
       definitions: {
-        NumWeekHours: {
+        SizeLabel: {
           type: "string",
-          enum: ["less_than_30", "more_than_30", "to_be_determined"],
+          enum: ["small", "medium", "large"],
         },
       },
     };
 
     expect(extractData(root, schema)).toEqual({
-      numWeekHours: "less_than_30",
+      size: "small",
     });
   });
 
@@ -537,53 +537,53 @@ describe("extractData", () => {
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
-        kind: { const: "hourly" },
+        kind: { const: "alpha" },
         rate: { type: "number", selector: ".rate" },
       },
     };
 
-    expect(extractData(root, schema)).toEqual({ kind: "hourly" });
+    expect(extractData(root, schema)).toEqual({ kind: "alpha" });
   });
 
   it("resolves definition refs and extracts empty nested objects", () => {
     const root = html(`
-      <div class="job-details">
-        <h4><span>Job title</span></h4>
-        <div data-test="Description"><p>Job body</p></div>
+      <div class="panel">
+        <h4><span>Primary title</span></h4>
+        <div class="body"><p>Primary body</p></div>
       </div>
     `);
 
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
-        job: { $ref: "#/definitions/JobObservedDetails" },
-        client: { $ref: "#/definitions/JobClientObservedDetails" },
+        primary: { $ref: "#/definitions/PrimaryBlock" },
+        secondary: { $ref: "#/definitions/SecondaryBlock" },
       },
       definitions: {
-        JobObservedDetails: {
+        PrimaryBlock: {
           type: "object",
           properties: {
             title: { type: "string", selector: "h4 span" },
-            description: { type: "string", selector: '[data-test="Description"] p' },
+            body: { type: "string", selector: ".body p" },
           },
         },
-        JobClientObservedDetails: {
+        SecondaryBlock: {
           type: "object",
         },
       },
     };
 
     expect(extractData(root, schema)).toEqual({
-      job: { title: "Job title", description: "Job body" },
-      client: {},
+      primary: { title: "Primary title", body: "Primary body" },
+      secondary: {},
     });
   });
 
   it("extracts nested object fields within parent scope", () => {
     const root = html(`
-      <div class="job">
-        <section class="client">
-          <span class="city">Buffalo</span>
+      <div class="outer">
+        <section class="inner">
+          <span class="label">Buffalo</span>
         </section>
       </div>
     `);
@@ -591,58 +591,58 @@ describe("extractData", () => {
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
-        client: {
+        inner: {
           type: "object",
           properties: {
-            city: { type: "string", selector: ".city" },
+            label: { type: "string", selector: ".label" },
           },
         },
       },
     };
 
-    expect(extractData(root, schema)).toEqual({ client: { city: "Buffalo" } });
+    expect(extractData(root, schema)).toEqual({ inner: { label: "Buffalo" } });
   });
 
   it("narrows nested object scope when the object has a selector", () => {
     const root = html(`
       <div>
-        <section class="client">
-          <span class="city">Buffalo</span>
+        <section class="inner">
+          <span class="label">Buffalo</span>
         </section>
-        <span class="city">Remote</span>
+        <span class="label">Remote</span>
       </div>
     `);
 
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
-        client: {
+        inner: {
           type: "object",
-          selector: ".client",
+          selector: ".inner",
           properties: {
-            city: { type: "string", selector: ".city" },
+            label: { type: "string", selector: ".label" },
           },
         },
       },
     };
 
-    expect(extractData(root, schema)).toEqual({ client: { city: "Buffalo" } });
+    expect(extractData(root, schema)).toEqual({ inner: { label: "Buffalo" } });
   });
 
   it("ignores array fields without a selector", () => {
     const root = html(`
       <ul>
-        <li class="skill">React</li>
-        <li class="skill">Node.js</li>
+        <li class="tag">alpha</li>
+        <li class="tag">beta</li>
       </ul>
     `);
 
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
-        skills: {
+        tags: {
           type: "array",
-          items: { type: "string", selector: ".skill" },
+          items: { type: "string", selector: ".tag" },
         },
       },
     };
@@ -653,24 +653,24 @@ describe("extractData", () => {
   it("extracts all array matches when type is array", () => {
     const root = html(`
       <ul>
-        <li class="skill">React</li>
-        <li class="skill">Node.js</li>
+        <li class="tag">alpha</li>
+        <li class="tag">beta</li>
       </ul>
     `);
 
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
-        skills: {
+        tags: {
           type: "array",
-          selector: ".skill",
+          selector: ".tag",
           items: { type: "string" },
         },
       },
     };
 
     expect(extractData(root, schema)).toEqual({
-      skills: ["React", "Node.js"],
+      tags: ["alpha", "beta"],
     });
   });
 
@@ -700,6 +700,43 @@ describe("extractData", () => {
 
     expect(extractData(root, schema)).toEqual({
       rows: [{ name: "A" }, { name: "B" }],
+    });
+  });
+
+  it("extracts multiple scalar fields from each array item", () => {
+    const root = html(`
+      <ul>
+        <li class="item"><span class="k">a:</span><span class="v">1</span></li>
+        <li class="item"><span class="k">b:</span><span class="w">2</span></li>
+      </ul>
+    `);
+
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        pairs: {
+          type: "array",
+          selector: ".item",
+          items: {
+            type: "object",
+            properties: {
+              key: {
+                type: "string",
+                selector: ".k",
+                transform: 'replace(":", "")',
+              },
+              value: { type: "string", selector: ".v, .w" },
+            },
+          },
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({
+      pairs: [
+        { key: "a", value: "1" },
+        { key: "b", value: "2" },
+      ],
     });
   });
 
@@ -735,15 +772,15 @@ describe("extractData", () => {
   });
 
   it("parses currency values", () => {
-    const root = html(`<div><span class="budget">$1,234.50</span></div>`);
+    const root = html(`<div><span class="amount">$1,234.50</span></div>`);
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
-        budget: { type: "number", selector: ".budget", parse: "currency" },
+        amount: { type: "number", selector: ".amount", parse: "currency" },
       },
     };
 
-    expect(extractData(root, schema)).toEqual({ budget: 1234.5 });
+    expect(extractData(root, schema)).toEqual({ amount: 1234.5 });
   });
 
   it("parses currency values with k suffix", () => {
@@ -768,24 +805,24 @@ describe("extractData", () => {
   it("parses percentage values into 0..1 floats", () => {
     const root = html(`
       <div>
-        <span class="hire-rate">100%</span>
-        <span class="fee">15</span>
+        <span class="ratio">100%</span>
+        <span class="share">15</span>
       </div>
     `);
 
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
-        hireRate: {
+        ratio: {
           type: "number",
-          selector: ".hire-rate",
+          selector: ".ratio",
           parse: "percentage",
         },
-        fee: { type: "number", selector: ".fee", parse: "percentage" },
+        share: { type: "number", selector: ".share", parse: "percentage" },
       },
     };
 
-    expect(extractData(root, schema)).toEqual({ hireRate: 1, fee: 0.15 });
+    expect(extractData(root, schema)).toEqual({ ratio: 1, share: 0.15 });
   });
 
   it("parses booleans from text", () => {
@@ -811,19 +848,19 @@ describe("extractData", () => {
   });
 
   it("extracts enum values case-insensitively", () => {
-    const root = html(`<div><span class="level">expert</span></div>`);
+    const root = html(`<div><span class="level">gamma</span></div>`);
     const schema: JsonObjectSchema = {
       type: "object",
       properties: {
         level: {
           type: "string",
           selector: ".level",
-          enum: ["Entry", "Intermediate", "Expert"],
+          enum: ["alpha", "beta", "gamma"],
         },
       },
     };
 
-    expect(extractData(root, schema)).toEqual({ level: "Expert" });
+    expect(extractData(root, schema)).toEqual({ level: "gamma" });
   });
 
   it("omits enum values that do not match", () => {
@@ -834,7 +871,7 @@ describe("extractData", () => {
         level: {
           type: "string",
           selector: ".level",
-          enum: ["Entry", "Expert"],
+          enum: ["alpha", "gamma"],
         },
       },
     };

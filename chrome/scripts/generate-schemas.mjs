@@ -11,6 +11,10 @@ const EXTRA_JSDOC_TAGS = ["selector", "branch", "transform", "parse"];
 const SCHEMA_TYPES = [
   { type: "JobObservedData", exportName: "JOB_OBSERVED_DATA_JSON_SCHEMA" },
   {
+    type: "JobActivityObservedData",
+    exportName: "JOB_ACTIVITY_OBSERVED_DATA_JSON_SCHEMA",
+  },
+  {
     type: "WorkHistoryItemObservedData",
     exportName: "WORK_HISTORY_ITEM_OBSERVED_DATA_JSON_SCHEMA",
   },
@@ -18,6 +22,7 @@ const SCHEMA_TYPES = [
 
 const VALIDATOR_EXPORTS = [
   { type: "JobObservedData", fnName: "validateJobObservedData" },
+  { type: "JobActivityObservedData", fnName: "validateJobActivityObservedData" },
   {
     type: "WorkHistoryItemObservedData",
     fnName: "validateWorkHistoryItemObservedData",

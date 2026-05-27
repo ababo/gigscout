@@ -1,4 +1,5 @@
 import {
+  validateJobActivityObservedData,
   validateJobObservedData,
   validateWorkHistoryItemObservedData,
 } from "../generated/validators";
@@ -97,6 +98,10 @@ function toSchemaValidator(validate: {
 }
 
 export const jobObservedDataValidator = toSchemaValidator(validateJobObservedData);
+
+export const jobActivityObservedDataValidator = toSchemaValidator(
+  validateJobActivityObservedData,
+);
 
 export const workHistoryItemObservedDataValidator = toSchemaValidator(
   validateWorkHistoryItemObservedData,
