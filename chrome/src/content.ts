@@ -4,10 +4,12 @@ import {
   jobActivityObservationValidator,
   jobDataValidator,
   logExtractedValidationFailure,
+  workHistoryItemDataValidator,
 } from "./data-extractor";
 import {
   JOB_ACTIVITY_OBSERVATION_JSON_SCHEMA,
   JOB_DATA_JSON_SCHEMA,
+  WORK_HISTORY_ITEM_DATA_JSON_SCHEMA,
 } from "../generated/job-schema";
 import { hashToDecimalString, stableStringify } from "./hash";
 import { MessageType } from "./message";
@@ -53,7 +55,7 @@ function updateElement(
 
     state.timer = window.setTimeout(() => {
       state.send(key);
-    }, 1000);
+    }, 2000);
   }
 
   elements.set(key, state);
@@ -80,7 +82,7 @@ function extractJobIdFromPath(path: string): string | null {
 }
 
 function extractJobIdFromJobLinkInput(): string | null {
-  const input = document.querySelector<HTMLInputElement>('#job-link-input');
+  const input = document.querySelector<HTMLInputElement>("#job-link-input");
   if (!input?.value) {
     return null;
   }
@@ -201,9 +203,7 @@ function extractOtherJobItemIds(
     return null;
   }
 
-  const dstJobId = extractJobIdFromPath(
-    link.getAttribute("href") ?? link.href,
-  );
+  const dstJobId = extractJobIdFromPath(link.getAttribute("href") ?? link.href);
   if (!dstJobId) {
     return null;
   }
@@ -293,19 +293,36 @@ function createWorkHistorySend() {
       return;
     }
 
-    const data: WorkHistoryItemData = {};
+    try {
+      const data = extractAndValidate(
+        state.element,
+        WORK_HISTORY_ITEM_DATA_JSON_SCHEMA,
+        workHistoryItemDataValidator,
+      ) as WorkHistoryItemData;
 
-    sendMessageToBackground(
-      {
-        type: MessageType.WORK_HISTORY_ITEM_DISCOVERED,
-        fingerprint: key,
-        jobId: ids.jobId,
-        freelancerId: ids.freelancerId,
-        isJobHidden: ids.isJobHidden,
-        data,
-      },
-      true,
-    );
+      sendMessageToBackground(
+        {
+          type: MessageType.WORK_HISTORY_ITEM_DISCOVERED,
+          fingerprint: key,
+          jobId: ids.jobId,
+          freelancerId: ids.freelancerId,
+          isJobHidden: ids.isJobHidden,
+          data,
+        },
+        true,
+      );
+    } catch (error) {
+      if (error instanceof DataExtractionError) {
+        logExtractedValidationFailure(
+          `work history item ${key}`,
+          error.extractedData,
+          error.validationErrors,
+        );
+        return;
+      }
+
+      console.error(`failed to extract work history item ${key}`, error);
+    }
   };
 }
 
