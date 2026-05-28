@@ -1,14 +1,10 @@
-import type {
-  JobActivityObservation,
-  JobData,
-  WorkHistoryItemData,
-} from "./schemas/job";
+import type { JobActivityObservation } from "./schemas/job-activity-observation";
+import type { JobData } from "./schemas/job";
+import type { WorkHistoryItemData } from "./schemas/work-history-item";
 
-export type {
-  JobActivityObservation,
-  JobData,
-  WorkHistoryItemData,
-};
+export type { JobActivityObservation } from "./schemas/job-activity-observation";
+export type { JobData } from "./schemas/job";
+export type { WorkHistoryItemData } from "./schemas/work-history-item";
 
 export enum MessageType {
   JOB_DISCOVERED = "job_discovered",

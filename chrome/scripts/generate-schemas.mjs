@@ -9,22 +9,22 @@ import { fileURLToPath } from "node:url";
 const EXTRA_JSDOC_TAGS = ["selector", "branch", "transform", "parse"];
 
 const SCHEMA_TYPES = [
-  { type: "JobData", exportName: "JOB_DATA_JSON_SCHEMA" },
+  {
+    type: "JobData",
+    exportName: "JOB_DATA_JSON_SCHEMA",
+    path: "src/schemas/job.ts",
+    fnName: "validateJobData",
+  },
   {
     type: "JobActivityObservation",
     exportName: "JOB_ACTIVITY_OBSERVATION_JSON_SCHEMA",
+    path: "src/schemas/job-activity-observation.ts",
+    fnName: "validateJobActivityObservation",
   },
   {
     type: "WorkHistoryItemData",
     exportName: "WORK_HISTORY_ITEM_DATA_JSON_SCHEMA",
-  },
-];
-
-const VALIDATOR_EXPORTS = [
-  { type: "JobData", fnName: "validateJobData" },
-  { type: "JobActivityObservation", fnName: "validateJobActivityObservation" },
-  {
-    type: "WorkHistoryItemData",
+    path: "src/schemas/work-history-item.ts",
     fnName: "validateWorkHistoryItemData",
   },
 ];
@@ -33,7 +33,6 @@ const packageRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
 );
-const schemaSource = path.join(packageRoot, "src/schemas/job.ts");
 const tsconfig = path.join(packageRoot, "tsconfig.json");
 const schemaOutFile = path.join(packageRoot, "generated/job-schema.ts");
 const validatorsOutFile = path.join(packageRoot, "generated/validators.ts");
@@ -87,9 +86,9 @@ function buildValidatorsModule(schemaByExportName) {
   return standaloneCode(ajv, exportRefs);
 }
 
-const schemaExports = SCHEMA_TYPES.map(({ type, exportName }) => {
-  const schema = createGenerator({
-    path: schemaSource,
+function createSchemaForType({ type, path: schemaPath }) {
+  return createGenerator({
+    path: path.join(packageRoot, schemaPath),
     tsconfig,
     type,
     expose: "export",
@@ -98,25 +97,15 @@ const schemaExports = SCHEMA_TYPES.map(({ type, exportName }) => {
     jsDoc: "extended",
     extraTags: EXTRA_JSDOC_TAGS,
   }).createSchema(type);
+}
 
-  return `export const ${exportName} = ${JSON.stringify(schema, null, 2)} as const;`;
+const schemaExports = SCHEMA_TYPES.map((entry) => {
+  const schema = createSchemaForType(entry);
+  return `export const ${entry.exportName} = ${JSON.stringify(schema, null, 2)} as const;`;
 });
 
 const schemaByExportName = Object.fromEntries(
-  VALIDATOR_EXPORTS.map(({ type, fnName }) => {
-    const schema = createGenerator({
-      path: schemaSource,
-      tsconfig,
-      type,
-      expose: "export",
-      topRef: false,
-      skipTypeCheck: true,
-      jsDoc: "extended",
-      extraTags: EXTRA_JSDOC_TAGS,
-    }).createSchema(type);
-
-    return [fnName, schema];
-  }),
+  SCHEMA_TYPES.map((entry) => [entry.fnName, createSchemaForType(entry)]),
 );
 
 const validatorsSource = buildValidatorsModule(schemaByExportName);
