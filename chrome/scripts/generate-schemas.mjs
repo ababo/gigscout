@@ -9,23 +9,23 @@ import { fileURLToPath } from "node:url";
 const EXTRA_JSDOC_TAGS = ["selector", "branch", "transform", "parse"];
 
 const SCHEMA_TYPES = [
-  { type: "JobObservedData", exportName: "JOB_OBSERVED_DATA_JSON_SCHEMA" },
+  { type: "JobData", exportName: "JOB_DATA_JSON_SCHEMA" },
   {
-    type: "JobActivityObservedData",
-    exportName: "JOB_ACTIVITY_OBSERVED_DATA_JSON_SCHEMA",
+    type: "JobActivityObservation",
+    exportName: "JOB_ACTIVITY_OBSERVATION_JSON_SCHEMA",
   },
   {
-    type: "WorkHistoryItemObservedData",
-    exportName: "WORK_HISTORY_ITEM_OBSERVED_DATA_JSON_SCHEMA",
+    type: "WorkHistoryItemData",
+    exportName: "WORK_HISTORY_ITEM_DATA_JSON_SCHEMA",
   },
 ];
 
 const VALIDATOR_EXPORTS = [
-  { type: "JobObservedData", fnName: "validateJobObservedData" },
-  { type: "JobActivityObservedData", fnName: "validateJobActivityObservedData" },
+  { type: "JobData", fnName: "validateJobData" },
+  { type: "JobActivityObservation", fnName: "validateJobActivityObservation" },
   {
-    type: "WorkHistoryItemObservedData",
-    fnName: "validateWorkHistoryItemObservedData",
+    type: "WorkHistoryItemData",
+    fnName: "validateWorkHistoryItemData",
   },
 ];
 

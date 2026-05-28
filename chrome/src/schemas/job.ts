@@ -76,7 +76,7 @@ type PreferredQualification = {
   value: string;
 };
 
-export type JobObservedDetails = {
+export type JobDetails = {
   /**
    * @selector h4:first-of-type span, .job-header-title
    */
@@ -133,7 +133,7 @@ export type JobObservedDetails = {
   preferredQualifications?: PreferredQualification[];
 };
 
-export type JobClientObservedDetails = {
+export type JobClientDetails = {
   /**
    * @selector div:has(> span > span > .payment-verified), [data-test=about-client-payment-verified]
    * @transform replace(/^.*$/, "true")
@@ -223,9 +223,9 @@ export type JobClientObservedDetails = {
   memberSince: string;
 };
 
-export type JobObservedData = {
-  job: JobObservedDetails;
-  client: JobClientObservedDetails;
+export type JobData = {
+  job: JobDetails;
+  client: JobClientDetails;
 };
 
 type ClientActivity = {
@@ -240,7 +240,7 @@ type ClientActivity = {
   value: string;
 };
 
-export type JobActivityObservedData = {
+export type JobActivityObservation = {
   /**
    * @selector .client-activity-items > li, .client-activity-item
    */
@@ -265,4 +265,4 @@ export type JobActivityObservedData = {
   bidLow?: number;
 };
 
-export type WorkHistoryItemObservedData = Record<string, never>;
+export type WorkHistoryItemData = Record<string, never>;

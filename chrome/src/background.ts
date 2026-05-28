@@ -63,17 +63,12 @@ async function handleJobDiscovered(msg: JobDiscoveredMessage): Promise<void> {
   const rpcClient = await rpcClientReady;
 
   try {
-    const job = await rpcClient.request<unknown>("job.get", { id: msg.id });
-    if (job != null) {
-      console.info(`job ${msg.id} already exists in backend`);
-      return;
-    }
-
-    await rpcClient.request("job.add", {
+    await rpcClient.request("job.submit_job", {
       id: msg.id,
-      observed_data: msg.observedData,
+      data: msg.data,
+      activity_observation: msg.activityObservation,
     });
-    console.info(`job ${msg.id} added to backend`);
+    console.info(`job ${msg.id} submitted to backend`);
   } catch (error) {
     console.error(`failed to handle job ${msg.id}`, error);
   }
@@ -90,21 +85,14 @@ async function handleWorkHistoryItemDiscovered(
   const rpcClient = await rpcClientReady;
 
   try {
-    const item = await rpcClient.request<unknown>("workHistoryItem.get", {
-      fingerprint: msg.fingerprint,
-    });
-    if (item !== null) {
-      return;
-    }
-
-    await rpcClient.request("workHistoryItem.add", {
+    await rpcClient.request("job.submit_work_history_item", {
       fingerprint: msg.fingerprint,
       job: msg.jobId,
       freelancer_id: msg.freelancerId,
       is_job_hidden: msg.isJobHidden,
-      observed_data: msg.observedData,
+      data: msg.data,
     });
-    console.info(`work history item ${msg.fingerprint} added to backend`);
+    console.info(`work history item ${msg.fingerprint} submitted to backend`);
   } catch (error) {
     console.error(
       `failed to handle work history item ${msg.fingerprint}`,
@@ -119,10 +107,13 @@ async function handleOtherJobItemDiscovered(
   const rpcClient = await rpcClientReady;
 
   try {
-    await rpcClient.request("otherJobItem.addRelation", {
+    await rpcClient.request("job.submit_other_job_relation", {
       src_job_id: msg.srcJobId,
       dst_job_id: msg.dstJobId,
     });
+    console.info(
+      `other job relation ${msg.srcJobId} -> ${msg.dstJobId} submitted to backend`,
+    );
   } catch (error) {
     console.error(
       `failed to add other job relation ${msg.srcJobId} -> ${msg.dstJobId}`,

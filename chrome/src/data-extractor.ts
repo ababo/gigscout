@@ -1,7 +1,7 @@
 import {
-  validateJobActivityObservedData,
-  validateJobObservedData,
-  validateWorkHistoryItemObservedData,
+  validateJobActivityObservation,
+  validateJobData,
+  validateWorkHistoryItemData,
 } from "../generated/validators";
 
 export type ValidationError = {
@@ -97,14 +97,14 @@ function toSchemaValidator(validate: {
   };
 }
 
-export const jobObservedDataValidator = toSchemaValidator(validateJobObservedData);
+export const jobDataValidator = toSchemaValidator(validateJobData);
 
-export const jobActivityObservedDataValidator = toSchemaValidator(
-  validateJobActivityObservedData,
+export const jobActivityObservationValidator = toSchemaValidator(
+  validateJobActivityObservation,
 );
 
-export const workHistoryItemObservedDataValidator = toSchemaValidator(
-  validateWorkHistoryItemObservedData,
+export const workHistoryItemDataValidator = toSchemaValidator(
+  validateWorkHistoryItemData,
 );
 
 export type ParseKind = "currency" | "percentage";

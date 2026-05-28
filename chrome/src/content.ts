@@ -1,21 +1,21 @@
 import {
   DataExtractionError,
   extractAndValidate,
-  jobActivityObservedDataValidator,
-  jobObservedDataValidator,
+  jobActivityObservationValidator,
+  jobDataValidator,
   logExtractedValidationFailure,
 } from "./data-extractor";
 import {
-  JOB_ACTIVITY_OBSERVED_DATA_JSON_SCHEMA,
-  JOB_OBSERVED_DATA_JSON_SCHEMA,
+  JOB_ACTIVITY_OBSERVATION_JSON_SCHEMA,
+  JOB_DATA_JSON_SCHEMA,
 } from "../generated/job-schema";
 import { hashToDecimalString, stableStringify } from "./hash";
 import { MessageType } from "./message";
 import type {
-  JobActivityObservedData,
-  JobObservedData,
+  JobActivityObservation,
+  JobData,
   Message,
-  WorkHistoryItemObservedData,
+  WorkHistoryItemData,
 } from "./message";
 
 console.info("starting gigscout content script");
@@ -247,22 +247,22 @@ function createJobSend() {
     try {
       const observedData = extractAndValidate(
         state.element,
-        JOB_OBSERVED_DATA_JSON_SCHEMA,
-        jobObservedDataValidator,
-      ) as JobObservedData;
+        JOB_DATA_JSON_SCHEMA,
+        jobDataValidator,
+      ) as JobData;
 
-      const activityObservedData = extractAndValidate(
+      const activityObservation = extractAndValidate(
         state.element,
-        JOB_ACTIVITY_OBSERVED_DATA_JSON_SCHEMA,
-        jobActivityObservedDataValidator,
-      ) as JobActivityObservedData;
+        JOB_ACTIVITY_OBSERVATION_JSON_SCHEMA,
+        jobActivityObservationValidator,
+      ) as JobActivityObservation;
 
       sendMessageToBackground(
         {
           type: MessageType.JOB_DISCOVERED,
           id: key,
-          observedData,
-          activityObservedData,
+          data: observedData,
+          activityObservation,
         },
         true,
       );
@@ -293,7 +293,7 @@ function createWorkHistorySend() {
       return;
     }
 
-    const observedData: WorkHistoryItemObservedData = {};
+    const data: WorkHistoryItemData = {};
 
     sendMessageToBackground(
       {
@@ -302,7 +302,7 @@ function createWorkHistorySend() {
         jobId: ids.jobId,
         freelancerId: ids.freelancerId,
         isJobHidden: ids.isJobHidden,
-        observedData,
+        data,
       },
       true,
     );

@@ -1,13 +1,13 @@
 import type {
-  JobActivityObservedData,
-  JobObservedData,
-  WorkHistoryItemObservedData,
+  JobActivityObservation,
+  JobData,
+  WorkHistoryItemData,
 } from "./schemas/job";
 
 export type {
-  JobActivityObservedData,
-  JobObservedData,
-  WorkHistoryItemObservedData,
+  JobActivityObservation,
+  JobData,
+  WorkHistoryItemData,
 };
 
 export enum MessageType {
@@ -22,8 +22,8 @@ export enum MessageType {
 export type JobDiscoveredMessage = {
   type: typeof MessageType.JOB_DISCOVERED;
   id: string;
-  observedData: JobObservedData;
-  activityObservedData: JobActivityObservedData;
+  data: JobData;
+  activityObservation: JobActivityObservation;
 };
 
 export type WorkHistoryItemDiscoveredMessage = {
@@ -32,7 +32,7 @@ export type WorkHistoryItemDiscoveredMessage = {
   jobId: string;
   freelancerId: string | null;
   isJobHidden: boolean;
-  observedData: WorkHistoryItemObservedData;
+  data: WorkHistoryItemData;
 };
 
 export type OtherJobItemDiscoveredMessage = {
