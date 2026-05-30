@@ -44,3 +44,14 @@ CREATE TABLE job_activities (
     observation JSONB NOT NULL,
     PRIMARY KEY (job_id, observation_horizon_mins)
 );
+
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE features (
+    worker_id TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    data JSONB,
+    embedding_1024 halfvec(1024),
+    PRIMARY KEY (worker_id, target_id)
+);

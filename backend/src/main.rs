@@ -1,6 +1,7 @@
 mod db;
 mod rpc;
 mod types;
+mod worker;
 
 pub use types::Fingerprint;
 
@@ -30,6 +31,8 @@ async fn main() {
         .run(&pool)
         .await
         .expect("failed to run database migrations");
+
+    worker::spawn_all(pool.clone()).await;
 
     let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
     let server = ServerBuilder::default()

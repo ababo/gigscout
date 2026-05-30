@@ -1,0 +1,24 @@
+JOB_TITLE: {{ data.job.title }}
+
+JOB_DESCRIPTION:
+{{ data.job.description }}
+
+{% if data.job.mandatorySkills %}
+MANDATORY_SKILLS={{ data.job.mandatorySkills | join(";") }}
+{% endif %}
+
+{% if data.job.niceToHaveSkills %}
+NICE_TO_HAVE={{ data.job.niceToHaveSkills | join(";") }}
+{% endif %}
+
+{% if data.job.questions %}
+QUESTIONS={{ data.job.questions | join(";") }}
+{% endif %}
+
+{% if data.job.engagement %}
+ENGAGEMENT={{ data.job.engagement.type }}|{{ data.job.engagement.numWeekHours | default("unknown") }}
+{% endif %}
+
+{% if data.job.duration %}
+DURATION={{ data.job.duration }}
+{% endif %}
