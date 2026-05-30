@@ -205,7 +205,7 @@ export type JobClientDetails = {
    */
   openHireCount?: number;
   /**
-   * @minimum 3
+   * @minimum 1
    * @selector [data-qa=client-hourly-rate], [data-test=about-client-hourly-rate] > div:first-child
    * @transform replace(/^\$(\d+(?:\.\d+)?)\s*\/hr.*$/, "$1")
    */
