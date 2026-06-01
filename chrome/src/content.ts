@@ -6,11 +6,10 @@ import {
   logExtractedValidationFailure,
   workHistoryItemDataValidator,
 } from "./data-extractor";
-import {
-  JOB_ACTIVITY_OBSERVATION_JSON_SCHEMA,
-  JOB_DATA_JSON_SCHEMA,
-  WORK_HISTORY_ITEM_DATA_JSON_SCHEMA,
-} from "../generated/job-schema";
+import type { JsonObjectSchema } from "./data-extractor";
+import jobActivityObservationSchema from "../generated/schemas/job-activity-observation.schema.json";
+import jobDataSchema from "../generated/schemas/job.schema.json";
+import workHistoryItemDataSchema from "../generated/schemas/work-history-item.schema.json";
 import { hashToDecimalString, stableStringify } from "./hash";
 import { MessageType } from "./message";
 import type {
@@ -247,13 +246,13 @@ function createJobSend() {
     try {
       const observedData = extractAndValidate(
         state.element,
-        JOB_DATA_JSON_SCHEMA,
+        jobDataSchema as JsonObjectSchema,
         jobDataValidator,
       ) as JobData;
 
       const activityObservation = extractAndValidate(
         state.element,
-        JOB_ACTIVITY_OBSERVATION_JSON_SCHEMA,
+        jobActivityObservationSchema as JsonObjectSchema,
         jobActivityObservationValidator,
       ) as JobActivityObservation;
 
@@ -296,7 +295,7 @@ function createWorkHistorySend() {
     try {
       const data = extractAndValidate(
         state.element,
-        WORK_HISTORY_ITEM_DATA_JSON_SCHEMA,
+        workHistoryItemDataSchema as JsonObjectSchema,
         workHistoryItemDataValidator,
       ) as WorkHistoryItemData;
 
