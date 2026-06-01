@@ -1,3 +1,4 @@
+import { updateConfig } from "./config-updater";
 import { JsonRpcClient } from "./json-rpc-client";
 import {
   MessageType,
@@ -8,6 +9,9 @@ import {
   type WorkHistoryItemDiscoveredMessage,
 } from "./message";
 import { getBackendUrl } from "./storage";
+
+const CONFIG_UPDATE_ALARM = "config-update";
+const CONFIG_UPDATE_PERIOD_MINUTES = 5;
 
 console.info("starting gigscout background worker");
 
@@ -22,8 +26,19 @@ async function startBackgroundWorker(): Promise<void> {
     return client;
   });
 
+  chrome.alarms.create(CONFIG_UPDATE_ALARM, {
+    periodInMinutes: CONFIG_UPDATE_PERIOD_MINUTES,
+  });
+  void updateConfig();
+
   await rpcClientReady;
 }
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === CONFIG_UPDATE_ALARM) {
+    void updateConfig();
+  }
+});
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!isContentMessage(msg)) {

@@ -6,6 +6,7 @@
   "scripts": {
     "generate-schemas": "node scripts/generate-schemas.mjs",
     "build": "npm run generate-schemas && node build.mjs",
+    "serve-config": "node scripts/serve-config.mjs",
     "test": "vitest run"
   },
   "keywords": [],

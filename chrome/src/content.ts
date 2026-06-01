@@ -7,9 +7,6 @@ import {
   workHistoryItemDataValidator,
 } from "./data-extractor";
 import type { JsonObjectSchema } from "./data-extractor";
-import jobActivityObservationSchema from "../generated/schemas/job-activity-observation.schema.json";
-import jobDataSchema from "../generated/schemas/job.schema.json";
-import workHistoryItemDataSchema from "../generated/schemas/work-history-item.schema.json";
 import { hashToDecimalString, stableStringify } from "./hash";
 import { MessageType } from "./message";
 import type {
@@ -18,8 +15,40 @@ import type {
   Message,
   WorkHistoryItemData,
 } from "./message";
+import { getConfigData } from "./storage";
 
 console.info("starting gigscout content script");
+
+const JOB_SCHEMA_FILE = "schemas/job.schema.json";
+const JOB_ACTIVITY_OBSERVATION_SCHEMA_FILE =
+  "schemas/job-activity-observation.schema.json";
+const WORK_HISTORY_ITEM_SCHEMA_FILE = "schemas/work-history-item.schema.json";
+const LAYOUT_FILE = "layout.json";
+
+/** Selector and DOM-attribute names sourced from the downloaded layout.json. */
+type Selectors = {
+  jobLinkInput: string;
+  navUserInfoLink: string;
+  freelancerLink: string;
+  workItemJobLink: string;
+  workItemDateRange: string;
+  jobLink: string;
+  workHistoryItem: string;
+  otherJobItem: string;
+  bestMatchesJobTile: string;
+  bestMatchesJobTileAttr: string;
+  searchJobTile: string;
+  searchJobTileAttr: string;
+  jobDetailsContent: string;
+  jobDetailsViewer: string;
+};
+
+// Populated from storage during startup; extraction stays disabled until then.
+let selectors: Selectors;
+let jobDataSchema: JsonObjectSchema;
+let jobActivityObservationSchema: JsonObjectSchema;
+let workHistoryItemDataSchema: JsonObjectSchema;
+let EXTRACTION_RULES: ExtractionRule[] = [];
 
 type ElementState = {
   element: HTMLElement;
@@ -81,7 +110,9 @@ function extractJobIdFromPath(path: string): string | null {
 }
 
 function extractJobIdFromJobLinkInput(): string | null {
-  const input = document.querySelector<HTMLInputElement>("#job-link-input");
+  const input = document.querySelector<HTMLInputElement>(
+    selectors.jobLinkInput,
+  );
   if (!input?.value) {
     return null;
   }
@@ -94,7 +125,9 @@ function extractJobIdFromPage(): string | null {
 }
 
 function getUserId(): string | null {
-  const link = document.querySelector<HTMLAnchorElement>(".nav-user-info-link");
+  const link = document.querySelector<HTMLAnchorElement>(
+    selectors.navUserInfoLink,
+  );
   if (!link) {
     return null;
   }
@@ -103,9 +136,7 @@ function getUserId(): string | null {
 }
 
 function extractFreelancerIdFromWorkItem(item: HTMLElement): string | null {
-  const link = item.querySelector<HTMLAnchorElement>(
-    'a[href*="/freelancers/~"]',
-  );
+  const link = item.querySelector<HTMLAnchorElement>(selectors.freelancerLink);
   if (!link) {
     return null;
   }
@@ -133,7 +164,7 @@ function extractWorkHistoryIds(
   const freelancerId = extractFreelancerIdFromWorkItem(item);
 
   const jobLink = item.querySelector<HTMLAnchorElement>(
-    'a.js-job-link, a[href*="/jobs/~"]',
+    selectors.workItemJobLink,
   );
   if (jobLink) {
     const jobId = extractJobIdFromPath(
@@ -160,7 +191,7 @@ function extractStartDateFromInnerText(innerText: string): string | null {
 }
 
 function extractStartDateFromWorkItem(item: HTMLElement): string | null {
-  const dateRange = item.querySelector('[data-test="history-item-date-range"]');
+  const dateRange = item.querySelector(selectors.workItemDateRange);
   const text = dateRange?.textContent?.trim() || item.innerText;
   return extractStartDateFromInnerText(text);
 }
@@ -197,7 +228,7 @@ function extractOtherJobItemIds(
     return null;
   }
 
-  const link = item.querySelector<HTMLAnchorElement>('a[href*="/jobs/~"]');
+  const link = item.querySelector<HTMLAnchorElement>(selectors.jobLink);
   if (!link) {
     return null;
   }
@@ -246,13 +277,13 @@ function createJobSend() {
     try {
       const observedData = extractAndValidate(
         state.element,
-        jobDataSchema as JsonObjectSchema,
+        jobDataSchema,
         jobDataValidator,
       ) as JobData;
 
       const activityObservation = extractAndValidate(
         state.element,
-        jobActivityObservationSchema as JsonObjectSchema,
+        jobActivityObservationSchema,
         jobActivityObservationValidator,
       ) as JobActivityObservation;
 
@@ -295,7 +326,7 @@ function createWorkHistorySend() {
     try {
       const data = extractAndValidate(
         state.element,
-        workHistoryItemDataSchema as JsonObjectSchema,
+        workHistoryItemDataSchema,
         workHistoryItemDataValidator,
       ) as WorkHistoryItemData;
 
@@ -348,54 +379,44 @@ function createOtherJobItemSend() {
   };
 }
 
-const workHistoryItemRule: ExtractionRule = {
-  selector: ".extra-jobs-cards .item, .client-history-section .history-item",
-  itemKind: "work_history",
-  extractKey: workItemFingerprint,
-  send: createWorkHistorySend(),
-};
-
-const otherJobItemRule: ExtractionRule = {
-  selector: ".other-jobs li, .other-open-jobs li",
-  itemKind: "other_job_item",
-  extractKey: otherJobItemFingerprint,
-  send: createOtherJobItemSend(),
-};
-
-const bestMatchesJobTileRule: ExtractionRule = {
-  selector: "[data-ev-opening_uid]:not(button)",
-  itemKind: "job",
-  extractKey: (job) => job.getAttribute("data-ev-opening_uid"),
-};
-
-const searchJobTileRule: ExtractionRule = {
-  selector: "article.job-tile[data-ev-job-uid]",
-  itemKind: "job",
-  extractKey: (job) => job.getAttribute("data-ev-job-uid"),
-};
-
-const jobDetailsContentRule: ExtractionRule = {
-  selector: ".job-details-content",
-  itemKind: "job",
-  extractKey: () => extractJobIdFromPage(),
-  send: createJobSend(),
-};
-
-const jobDetailsViewerRule: ExtractionRule = {
-  selector: ".job-details-viewer-content",
-  itemKind: "job",
-  extractKey: () => extractJobIdFromPage(),
-  send: createJobSend(),
-};
-
-const EXTRACTION_RULES = [
-  workHistoryItemRule,
-  otherJobItemRule,
-  bestMatchesJobTileRule,
-  searchJobTileRule,
-  jobDetailsContentRule,
-  jobDetailsViewerRule,
-];
+function buildExtractionRules(): ExtractionRule[] {
+  return [
+    {
+      selector: selectors.workHistoryItem,
+      itemKind: "work_history",
+      extractKey: workItemFingerprint,
+      send: createWorkHistorySend(),
+    },
+    {
+      selector: selectors.otherJobItem,
+      itemKind: "other_job_item",
+      extractKey: otherJobItemFingerprint,
+      send: createOtherJobItemSend(),
+    },
+    {
+      selector: selectors.bestMatchesJobTile,
+      itemKind: "job",
+      extractKey: (job) => job.getAttribute(selectors.bestMatchesJobTileAttr),
+    },
+    {
+      selector: selectors.searchJobTile,
+      itemKind: "job",
+      extractKey: (job) => job.getAttribute(selectors.searchJobTileAttr),
+    },
+    {
+      selector: selectors.jobDetailsContent,
+      itemKind: "job",
+      extractKey: () => extractJobIdFromPage(),
+      send: createJobSend(),
+    },
+    {
+      selector: selectors.jobDetailsViewer,
+      itemKind: "job",
+      extractKey: () => extractJobIdFromPage(),
+      send: createJobSend(),
+    },
+  ];
+}
 
 function findWinningRule(
   node: Node,
@@ -582,14 +603,44 @@ const elementObserver = new MutationObserver((mutations) => {
   }
 });
 
-initialScan();
+async function init(): Promise<void> {
+  const config = await getConfigData();
 
-elementObserver.observe(document.body, {
-  subtree: true,
-  childList: true,
-  attributes: true,
-  characterData: true,
-});
+  const rawSelectors = config[LAYOUT_FILE];
+  const rawJobSchema = config[JOB_SCHEMA_FILE];
+  const rawJobActivitySchema = config[JOB_ACTIVITY_OBSERVATION_SCHEMA_FILE];
+  const rawWorkHistorySchema = config[WORK_HISTORY_ITEM_SCHEMA_FILE];
 
-document.addEventListener("pointermove", handlePointerMove);
-document.addEventListener("keyup", handleKeyUp);
+  if (
+    rawSelectors === undefined ||
+    rawJobSchema === undefined ||
+    rawJobActivitySchema === undefined ||
+    rawWorkHistorySchema === undefined
+  ) {
+    console.warn(
+      "gigscout: config not downloaded yet; extraction disabled until reload",
+    );
+    return;
+  }
+
+  selectors = rawSelectors as Selectors;
+  jobDataSchema = rawJobSchema as JsonObjectSchema;
+  jobActivityObservationSchema = rawJobActivitySchema as JsonObjectSchema;
+  workHistoryItemDataSchema = rawWorkHistorySchema as JsonObjectSchema;
+
+  EXTRACTION_RULES = buildExtractionRules();
+
+  initialScan();
+
+  elementObserver.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+
+  document.addEventListener("pointermove", handlePointerMove);
+  document.addEventListener("keyup", handleKeyUp);
+}
+
+void init();

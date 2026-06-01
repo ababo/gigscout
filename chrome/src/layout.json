@@ -1,0 +1,16 @@
+{
+  "jobLinkInput": "#job-link-input",
+  "navUserInfoLink": ".nav-user-info-link",
+  "freelancerLink": "a[href*=\"/freelancers/~\"]",
+  "workItemJobLink": "a.js-job-link, a[href*=\"/jobs/~\"]",
+  "workItemDateRange": "[data-test=\"history-item-date-range\"]",
+  "jobLink": "a[href*=\"/jobs/~\"]",
+  "workHistoryItem": ".extra-jobs-cards .item, .client-history-section .history-item",
+  "otherJobItem": ".other-jobs li, .other-open-jobs li",
+  "bestMatchesJobTile": "[data-ev-opening_uid]:not(button)",
+  "bestMatchesJobTileAttr": "data-ev-opening_uid",
+  "searchJobTile": "article.job-tile[data-ev-job-uid]",
+  "searchJobTileAttr": "data-ev-job-uid",
+  "jobDetailsContent": ".job-details-content",
+  "jobDetailsViewer": ".job-details-viewer-content"
+}
