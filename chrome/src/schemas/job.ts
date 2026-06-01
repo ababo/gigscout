@@ -82,7 +82,7 @@ export type JobDetails = {
    */
   title: string;
   /**
-   * @selector div[data-test=Description] p, .job-description-content
+   * @selector div[data-test=Description] p, [data-test="Description Description"] > p
    */
   description: string;
   /**
