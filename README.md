@@ -60,12 +60,33 @@ Runtime configuration lives in the `settings` table (`id TEXT`, `value JSONB`).
 INSERT INTO settings (id, value) VALUES
 ('job.observation_horizon_mins', '[1, 5, 15, 60, 360, 1440, 4320, 10080, 43200]'::jsonb);
 
--- Bare worker id from worker.list (e.g. "scorer"), matching features.worker_id
+-- Bare worker ids from worker.list (e.g. "scorer", "embedder"), matching features.worker_id
 INSERT INTO settings (id, value) VALUES
-('insight.scorer_worker_id', '"scorer"'::jsonb);
+('insight.scorer_worker_id', '"scorer"'::jsonb),
+('insight.embedder_worker_id', '"embedder"'::jsonb);
+
+-- Uniqueness stats worker: each instance declares which embedder it maintains stats for
+INSERT INTO settings (id, value) VALUES
+('worker.embedder_uniqueness_stats', '{"type":"uniqueness_stats","worker_id":"embedder"}'::jsonb);
 ```
 
-Worker configs use the `worker.{id}` settings key (e.g. `worker.scorer`); feature rows use the bare id (`scorer`).
+Worker configs use the `worker.{id}` settings key (e.g. `worker.scorer`); feature rows use the bare id (`scorer`). Insight uses `insight.scorer_worker_id` and `insight.embedder_worker_id` to select which feature rows and uniqueness stats to show. Include `embedder_uniqueness_stats` in `worker.list` alongside `scorer` and `embedder`; you can run multiple uniqueness stats workers (each with its own `worker.{id}` config and `worker_id` field).
+
+**Existing database:** add the table and settings manually:
+
+```sql
+CREATE TABLE IF NOT EXISTS uniqueness_stats (
+    worker_id TEXT PRIMARY KEY,
+    p1 DOUBLE PRECISION NOT NULL,
+    p99 DOUBLE PRECISION NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+INSERT INTO settings (id, value) VALUES
+  ('insight.embedder_worker_id', '"embedder"'::jsonb),
+  ('worker.embedder_uniqueness_stats', '{"type":"uniqueness_stats","worker_id":"embedder"}'::jsonb)
+ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value;
+-- Also append "embedder_uniqueness_stats" to worker.list
 
 ### Workers
 
@@ -75,7 +96,10 @@ Worker configs are written in Nickel under `backend/workers/`. To export a worke
 nickel export --format json backend/workers/<worker_id>.ncl
 # e.g.
 nickel export --format json backend/workers/scorer.ncl
+nickel export --format json backend/workers/embedder_uniqueness_stats.ncl
 ```
+
+The `embedder_uniqueness_stats` worker recomputes global p1/p99 percentiles once per day from embedder features and stores them in `uniqueness_stats`. Job insight includes a per-job `uniqueness` score computed on the fly from those stats.
 
 Test an Ollama worker against sample input:
 

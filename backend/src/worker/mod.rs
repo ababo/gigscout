@@ -1,6 +1,7 @@
 mod ollama;
+mod uniqueness_stats;
 
-use crate::db::get_setting;
+use crate::db::{self, get_setting};
 use log::{error, info};
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -28,12 +29,20 @@ pub enum WorkerError {
     UnknownEmbeddingField(String),
     #[error("ollama request must be a JSON object")]
     RequestNotObject,
+    #[error("embedder worker \"{0}\" is missing or not configured for embeddings")]
+    InvalidEmbedderConfig(String),
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-pub enum WorkerConfig {
+pub(crate) enum WorkerConfig {
     Ollama(OllamaConfig),
+    UniquenessStats(UniquenessStatsConfig),
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct UniquenessStatsConfig {
+    pub worker_id: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -62,6 +71,34 @@ pub struct OllamaConfig {
     #[serde(default)]
     pub embedding_field: Option<String>,
     pub poll_interval_ms: i64,
+}
+
+pub(crate) fn normalize_worker_id(id: &str) -> String {
+    id.strip_prefix("worker.").unwrap_or(id).to_string()
+}
+
+pub(crate) async fn load_embedder_embedding_column(
+    pool: &PgPool,
+    embedder_worker_id: &str,
+) -> Result<&'static str, WorkerError> {
+    let setting_key = format!("worker.{embedder_worker_id}");
+    let config = get_setting::<WorkerConfig>(pool, &setting_key)
+        .await
+        .map_err(WorkerError::Database)?;
+
+    let Some(WorkerConfig::Ollama(ollama)) = config else {
+        return Err(WorkerError::InvalidEmbedderConfig(
+            embedder_worker_id.to_string(),
+        ));
+    };
+
+    let Some(field) = ollama.embedding_field else {
+        return Err(WorkerError::InvalidEmbedderConfig(
+            embedder_worker_id.to_string(),
+        ));
+    };
+
+    db::embedding_column(&field).ok_or_else(|| WorkerError::UnknownEmbeddingField(field))
 }
 
 pub async fn spawn_all(pool: PgPool) {
@@ -97,8 +134,13 @@ pub async fn spawn_all(pool: PgPool) {
             WorkerConfig::Ollama(ollama_config) => {
                 let pool = pool.clone();
                 tokio::spawn(async move {
-                    // Features and insight lookups use the bare id from worker.list (e.g. "scorer").
                     ollama::run(pool, id, ollama_config).await;
+                });
+            }
+            WorkerConfig::UniquenessStats(uniqueness_config) => {
+                let pool = pool.clone();
+                tokio::spawn(async move {
+                    uniqueness_stats::run(pool, id, uniqueness_config).await;
                 });
             }
         }

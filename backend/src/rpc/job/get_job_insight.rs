@@ -1,12 +1,15 @@
 use super::{Insight, RpcState, error};
 use crate::db;
+use crate::worker;
 use jsonrpsee::core::RpcResult;
+use log::warn;
 use serde::Serialize;
 use serde_json::Value;
 
 /// Settings row id; its JSON value must be the bare worker id from `worker.list` (e.g. `"scorer"`),
 /// matching `features.worker_id` — not the `worker.{id}` settings key.
 const SCORER_WORKER_ID_SETTING: &str = "insight.scorer_worker_id";
+const EMBEDDER_WORKER_ID_SETTING: &str = "insight.embedder_worker_id";
 
 #[derive(Clone, Serialize)]
 pub(crate) struct JobInsight {
@@ -19,6 +22,8 @@ pub(crate) struct JobInsight {
     pub scope_risk: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub execution_feasibility: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uniqueness: Option<f64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -71,13 +76,46 @@ pub(super) async fn build_job_insight(
     let (requirement_maturity, scope_risk, execution_feasibility) =
         extract_scores(source.scorer_data.as_ref());
 
+    let uniqueness = compute_job_uniqueness(state, job_id).await?;
+
     Ok(Some(JobInsight {
         title,
         bids,
         requirement_maturity,
         scope_risk,
         execution_feasibility,
+        uniqueness,
     }))
+}
+
+async fn compute_job_uniqueness(
+    state: &RpcState,
+    job_id: &str,
+) -> RpcResult<Option<f64>> {
+    let embedder_worker_id = db::get_setting::<String>(&state.pool, EMBEDDER_WORKER_ID_SETTING)
+        .await
+        .map_err(error::database_error)?
+        .map(|id| worker::normalize_worker_id(&id))
+        .filter(|id| !id.is_empty());
+
+    let Some(embedder_worker_id) = embedder_worker_id else {
+        return Ok(None);
+    };
+    let embedding_column = match worker::load_embedder_embedding_column(&state.pool, &embedder_worker_id)
+        .await
+    {
+        Ok(column) => column,
+        Err(err) => {
+            warn!(
+                "job insight uniqueness skipped job_id={job_id} embedder_worker_id={embedder_worker_id}: {err}"
+            );
+            return Ok(None);
+        }
+    };
+
+    db::compute_uniqueness(&state.pool, job_id, &embedder_worker_id, embedding_column)
+        .await
+        .map_err(error::database_error)
 }
 
 /// Bare worker id for `features.worker_id` (strips a mistaken `worker.` prefix from settings).

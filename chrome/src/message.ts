@@ -55,6 +55,7 @@ export type Insight = {
     requirement_maturity?: number;
     scope_risk?: number;
     execution_feasibility?: number;
+    uniqueness?: number;
   };
 };
 

@@ -55,3 +55,10 @@ CREATE TABLE features (
     embedding_1024 halfvec(1024),
     PRIMARY KEY (worker_id, target_id)
 );
+
+CREATE TABLE uniqueness_stats (
+    worker_id TEXT PRIMARY KEY,
+    p1 DOUBLE PRECISION NOT NULL,
+    p99 DOUBLE PRECISION NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
