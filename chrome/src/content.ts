@@ -8,12 +8,17 @@ import {
 } from "./data-extractor";
 import type { JsonObjectSchema } from "./data-extractor";
 import { hashToDecimalString, stableStringify } from "./hash";
-import { MessageType } from "./message";
+import { MessageType, isBackgroundMessage } from "./message";
 import type {
+  BackgroundMessage,
+  Insight,
+  InsightReceivedMessage,
   JobActivityObservation,
   JobData,
+  JobInsightRequestedMessage,
   Message,
   WorkHistoryItemData,
+  WorkHistoryItemInsightRequestedMessage,
 } from "./message";
 import { getConfigData } from "./storage";
 
@@ -156,6 +161,71 @@ function sendMessageToBackground(msg: Message, dedupe = false) {
   }
   console.debug(`sent to background worker ${JSON.stringify(msg)}`);
   chrome.runtime.sendMessage(msg);
+}
+
+type InsightRequest =
+  | JobInsightRequestedMessage
+  | WorkHistoryItemInsightRequestedMessage;
+
+const EMPTY_INSIGHT: Insight = {};
+const insightCache = new Map<string, Insight>();
+
+// Placeholder popup target. Rendering inside it is out of scope for now.
+let popupFrame: HTMLIFrameElement | null = null;
+
+function ensurePopupFrame(): HTMLIFrameElement {
+  if (popupFrame) {
+    return popupFrame;
+  }
+  const frame = document.createElement("iframe");
+  frame.style.display = "none";
+  document.documentElement.appendChild(frame);
+  popupFrame = frame;
+  return frame;
+}
+
+function insightCacheKey(request: InsightRequest): string {
+  if (request.type === MessageType.JOB_INSIGHT_REQUESTED) {
+    return `job:${request.id}`;
+  }
+  return `work_history:${request.fingerprint}`;
+}
+
+function forwardToPopup(msg: InsightReceivedMessage): void {
+  ensurePopupFrame().contentWindow?.postMessage(msg, "*");
+}
+
+function requestInsight(request: InsightRequest): void {
+  const key = insightCacheKey(request);
+  if (insightCache.has(key)) {
+    forwardToPopup({
+      type: MessageType.INSIGHT_RECEIVED,
+      source: request,
+      insight: insightCache.get(key) ?? EMPTY_INSIGHT,
+    });
+    return;
+  }
+  sendMessageToBackground(request);
+}
+
+// Single place where messages from the background worker are received and logged.
+chrome.runtime.onMessage.addListener((msg) => {
+  if (!isBackgroundMessage(msg)) {
+    return;
+  }
+  console.info(`received from background worker ${JSON.stringify(msg)}`);
+  handleBackgroundMessage(msg);
+});
+
+function handleBackgroundMessage(msg: BackgroundMessage): void {
+  switch (msg.type) {
+    case MessageType.INSIGHT_RECEIVED:
+      insightCache.set(insightCacheKey(msg.source), msg.insight);
+      forwardToPopup(msg);
+      break;
+    default:
+      break;
+  }
 }
 
 function extractWorkHistoryIds(
@@ -522,8 +592,8 @@ function handlePointerMove(event: PointerEvent) {
     lastHoveredWorkElement = null;
     lastHoveredOtherJobFingerprint = null;
     lastHoveredOtherJobElement = null;
-    sendMessageToBackground({
-      type: MessageType.JOB_HOVERED,
+    requestInsight({
+      type: MessageType.JOB_INSIGHT_REQUESTED,
       id: key,
     });
     return;
@@ -552,10 +622,9 @@ function handlePointerMove(event: PointerEvent) {
     lastHoveredJobElement = null;
     lastHoveredWorkFingerprint = null;
     lastHoveredWorkElement = null;
-    sendMessageToBackground({
-      type: MessageType.OTHER_JOB_ITEM_HOVERED,
-      srcJobId: ids.srcJobId,
-      dstJobId: ids.dstJobId,
+    requestInsight({
+      type: MessageType.JOB_INSIGHT_REQUESTED,
+      id: ids.dstJobId,
     });
     return;
   }
@@ -575,8 +644,8 @@ function handlePointerMove(event: PointerEvent) {
     lastHoveredJobElement = null;
     lastHoveredOtherJobFingerprint = null;
     lastHoveredOtherJobElement = null;
-    sendMessageToBackground({
-      type: MessageType.WORK_HISTORY_ITEM_HOVERED,
+    requestInsight({
+      type: MessageType.WORK_HISTORY_ITEM_INSIGHT_REQUESTED,
       fingerprint: key,
     });
   }

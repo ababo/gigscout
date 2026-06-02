@@ -10,9 +10,9 @@ export enum MessageType {
   JOB_DISCOVERED = "job_discovered",
   WORK_HISTORY_ITEM_DISCOVERED = "work_history_item_discovered",
   OTHER_JOB_ITEM_DISCOVERED = "other_job_item_discovered",
-  JOB_HOVERED = "job_hovered",
-  WORK_HISTORY_ITEM_HOVERED = "work_history_item_hovered",
-  OTHER_JOB_ITEM_HOVERED = "other_job_item_hovered",
+  JOB_INSIGHT_REQUESTED = "job_insight_requested",
+  WORK_HISTORY_ITEM_INSIGHT_REQUESTED = "work_history_item_insight_requested",
+  INSIGHT_RECEIVED = "insight_received",
 }
 
 export type JobDiscoveredMessage = {
@@ -37,31 +37,56 @@ export type OtherJobItemDiscoveredMessage = {
   dstJobId: string;
 };
 
-export type JobHoveredMessage = {
-  type: typeof MessageType.JOB_HOVERED;
+export type JobInsightRequestedMessage = {
+  type: typeof MessageType.JOB_INSIGHT_REQUESTED;
   id: string;
 };
 
-export type WorkHistoryItemHoveredMessage = {
-  type: typeof MessageType.WORK_HISTORY_ITEM_HOVERED;
+export type WorkHistoryItemInsightRequestedMessage = {
+  type: typeof MessageType.WORK_HISTORY_ITEM_INSIGHT_REQUESTED;
   fingerprint: string;
 };
 
-export type OtherJobItemHoveredMessage = {
-  type: typeof MessageType.OTHER_JOB_ITEM_HOVERED;
-  srcJobId: string;
-  dstJobId: string;
+/** Insight payload returned by the backend (mirrors `job.get_job_insight`). */
+export type Insight = {
+  job?: {
+    title: string | null;
+    bids?: { min: number; avg: number; max: number; observed_at: string };
+    requirement_maturity?: number;
+    scope_risk?: number;
+    execution_feasibility?: number;
+  };
 };
 
+/** Request messages whose responses arrive as an {@link InsightReceivedMessage}. */
+export type InsightRequestMessage =
+  | JobInsightRequestedMessage
+  | WorkHistoryItemInsightRequestedMessage;
+
+export type InsightReceivedMessage = {
+  type: typeof MessageType.INSIGHT_RECEIVED;
+  source: InsightRequestMessage;
+  insight: Insight;
+};
+
+/** Messages sent from the content script to the background worker. */
 export type Message =
   | JobDiscoveredMessage
   | WorkHistoryItemDiscoveredMessage
   | OtherJobItemDiscoveredMessage
-  | JobHoveredMessage
-  | WorkHistoryItemHoveredMessage
-  | OtherJobItemHoveredMessage;
+  | JobInsightRequestedMessage
+  | WorkHistoryItemInsightRequestedMessage;
 
-const CONTENT_MESSAGE_TYPES = new Set<string>(Object.values(MessageType));
+/** Messages sent from the background worker to the content script. */
+export type BackgroundMessage = InsightReceivedMessage;
+
+const CONTENT_MESSAGE_TYPES = new Set<string>([
+  MessageType.JOB_DISCOVERED,
+  MessageType.WORK_HISTORY_ITEM_DISCOVERED,
+  MessageType.OTHER_JOB_ITEM_DISCOVERED,
+  MessageType.JOB_INSIGHT_REQUESTED,
+  MessageType.WORK_HISTORY_ITEM_INSIGHT_REQUESTED,
+]);
 
 export function isContentMessage(msg: unknown): msg is Message {
   return (
@@ -70,5 +95,14 @@ export function isContentMessage(msg: unknown): msg is Message {
     "type" in msg &&
     typeof msg.type === "string" &&
     CONTENT_MESSAGE_TYPES.has(msg.type)
+  );
+}
+
+export function isBackgroundMessage(msg: unknown): msg is BackgroundMessage {
+  return (
+    typeof msg === "object" &&
+    msg !== null &&
+    "type" in msg &&
+    msg.type === MessageType.INSIGHT_RECEIVED
   );
 }

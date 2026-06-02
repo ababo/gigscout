@@ -68,10 +68,10 @@ pub(super) async fn handle_submit_job(
         return Ok(job);
     }
 
-    let age_seconds = (now.as_second() - job.created_at.as_second()).max(0);
+    let age_seconds = (now.as_second() - job.posted_at.as_second()).max(0);
     let age_mins = (age_seconds / 60) as u32;
     debug!(
-        "job.submit_job activity horizons job_id={} age_mins={age_mins} horizons={horizons:?}",
+        "job.submit_job activity horizons job_id={} age_mins={age_mins} (since posted_at) horizons={horizons:?}",
         job.id,
     );
     let maybe_horizon = horizons.iter().copied().filter(|h| *h <= age_mins).max();

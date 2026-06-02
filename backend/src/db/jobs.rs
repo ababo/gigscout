@@ -53,3 +53,61 @@ fn job_from_row(row: &sqlx::postgres::PgRow) -> Result<Job, sqlx::Error> {
         data: row.try_get::<Json<Value>, _>("data")?.0,
     })
 }
+
+/// Raw rows backing a job insight: the job payload, its latest activity
+/// observation, and the scorer worker's feature data (any of which may be
+/// absent).
+pub struct JobInsightSource {
+    pub data: Value,
+    pub observation: Option<Value>,
+    pub observed_at: Option<Timestamp>,
+    pub scorer_data: Option<Value>,
+}
+
+pub async fn get_job_insight_source(
+    pool: &PgPool,
+    job_id: &str,
+    scorer_worker_id: &str,
+) -> Result<Option<JobInsightSource>, sqlx::Error> {
+    let row = sqlx::query(
+        r#"
+        SELECT
+            j.data AS data,
+            a.observation AS observation,
+            a.created_at AS observed_at,
+            f.data AS scorer_data
+        FROM jobs j
+        LEFT JOIN LATERAL (
+            SELECT observation, created_at
+            FROM job_activities
+            WHERE job_id = j.id
+            ORDER BY created_at DESC
+            LIMIT 1
+        ) a ON TRUE
+        LEFT JOIN features f
+            ON f.worker_id = $2 AND f.target_id = j.id
+        WHERE j.id = $1
+        "#,
+    )
+    .bind(job_id)
+    .bind(scorer_worker_id)
+    .fetch_optional(pool)
+    .await?;
+
+    let Some(row) = row else {
+        return Ok(None);
+    };
+
+    Ok(Some(JobInsightSource {
+        data: row.try_get::<Json<Value>, _>("data")?.0,
+        observation: row
+            .try_get::<Option<Json<Value>>, _>("observation")?
+            .map(|json| json.0),
+        observed_at: row
+            .try_get::<Option<SqlxTimestamp>, _>("observed_at")?
+            .map(|ts| ts.to_jiff()),
+        scorer_data: row
+            .try_get::<Option<Json<Value>>, _>("scorer_data")?
+            .map(|json| json.0),
+    }))
+}

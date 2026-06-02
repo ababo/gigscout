@@ -74,3 +74,24 @@ fn item_from_row(row: &sqlx::postgres::PgRow) -> Result<WorkHistoryItem, sqlx::E
         data: row.try_get::<Json<Value>, _>("data")?.0,
     })
 }
+
+pub async fn get_work_history_item_job_id(
+    pool: &PgPool,
+    fingerprint: &Fingerprint,
+) -> Result<Option<String>, sqlx::Error> {
+    let row = sqlx::query(
+        r#"
+        SELECT job
+        FROM work_history_items
+        WHERE fingerprint = $1
+        "#,
+    )
+    .bind(fingerprint.as_i64())
+    .fetch_optional(pool)
+    .await?;
+
+    match row {
+        Some(row) => Ok(Some(row.try_get("job")?)),
+        None => Ok(None),
+    }
+}

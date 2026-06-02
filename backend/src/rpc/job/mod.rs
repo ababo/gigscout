@@ -1,14 +1,24 @@
+mod get_job_insight;
+mod get_work_history_item_insight;
 mod submit_job;
 mod submit_other_job_relation;
 mod submit_work_history_item;
 
 use super::{RpcState, error};
 use crate::{Fingerprint, db};
+use get_job_insight::JobInsight;
 use jsonrpsee::{
     core::{RpcResult, async_trait},
     proc_macros::rpc,
 };
+use serde::Serialize;
 use serde_json::Value;
+
+#[derive(Clone, Serialize)]
+pub(crate) struct Insight {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub job: Option<JobInsight>,
+}
 
 #[rpc(server, namespace = "job", namespace_separator = ".")]
 pub(crate) trait JobApi {
@@ -33,6 +43,15 @@ pub(crate) trait JobApi {
     #[method(name = "submit_other_job_relation", param_kind = map)]
     async fn submit_other_job_relation(&self, src_job_id: String, dst_job_id: String)
         -> RpcResult<()>;
+
+    #[method(name = "get_job_insight", param_kind = map)]
+    async fn get_job_insight(&self, id: String) -> RpcResult<Insight>;
+
+    #[method(name = "get_work_history_item_insight", param_kind = map)]
+    async fn get_work_history_item_insight(
+        &self,
+        fingerprint: Fingerprint,
+    ) -> RpcResult<Insight>;
 }
 
 #[async_trait]
@@ -72,5 +91,16 @@ impl JobApiServer for RpcState {
     ) -> RpcResult<()> {
         submit_other_job_relation::handle_submit_other_job_relation(self, src_job_id, dst_job_id)
             .await
+    }
+
+    async fn get_job_insight(&self, id: String) -> RpcResult<Insight> {
+        get_job_insight::handle_get_job_insight(self, id).await
+    }
+
+    async fn get_work_history_item_insight(
+        &self,
+        fingerprint: Fingerprint,
+    ) -> RpcResult<Insight> {
+        get_work_history_item_insight::handle_get_work_history_item_insight(self, fingerprint).await
     }
 }

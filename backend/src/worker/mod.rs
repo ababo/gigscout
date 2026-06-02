@@ -78,15 +78,17 @@ pub async fn spawn_all(pool: PgPool) {
     };
 
     for id in list {
-        let worker_id = format!("worker.{id}");
-        let config = match get_setting::<WorkerConfig>(&pool, &worker_id).await {
+        let setting_key = format!("worker.{id}");
+        let config = match get_setting::<WorkerConfig>(&pool, &setting_key).await {
             Ok(Some(config)) => config,
             Ok(None) => {
-                error!("worker \"{worker_id}\" listed in \"worker.list\" but its setting is missing");
+                error!(
+                    "worker \"{id}\" listed in \"worker.list\" but setting \"{setting_key}\" is missing"
+                );
                 continue;
             }
             Err(err) => {
-                error!("failed to read worker setting \"{worker_id}\": {err}");
+                error!("failed to read worker setting \"{setting_key}\": {err}");
                 continue;
             }
         };
@@ -95,7 +97,8 @@ pub async fn spawn_all(pool: PgPool) {
             WorkerConfig::Ollama(ollama_config) => {
                 let pool = pool.clone();
                 tokio::spawn(async move {
-                    ollama::run(pool, worker_id, ollama_config).await;
+                    // Features and insight lookups use the bare id from worker.list (e.g. "scorer").
+                    ollama::run(pool, id, ollama_config).await;
                 });
             }
         }

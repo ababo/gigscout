@@ -3,10 +3,15 @@ import { JsonRpcClient } from "./json-rpc-client";
 import {
   MessageType,
   isContentMessage,
+  type BackgroundMessage,
+  type Insight,
+  type InsightRequestMessage,
   type JobDiscoveredMessage,
+  type JobInsightRequestedMessage,
   type Message,
   type OtherJobItemDiscoveredMessage,
   type WorkHistoryItemDiscoveredMessage,
+  type WorkHistoryItemInsightRequestedMessage,
 } from "./message";
 import { getBackendUrl } from "./storage";
 
@@ -48,7 +53,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const tab = sender.tab?.index ?? "?";
   console.debug(`received from tab ${tab} ${JSON.stringify(msg)}`);
 
-  void handleContentMessage(msg)
+  void handleContentMessage(msg, sender.tab?.id)
     .then(() => sendResponse({ ok: true }))
     .catch((error: unknown) => {
       console.error("failed to handle content message", error);
@@ -58,7 +63,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true;
 });
 
-async function handleContentMessage(msg: Message): Promise<void> {
+/** Single place where messages are sent to (and logged toward) a content script. */
+function sendMessageToContent(tabId: number, msg: BackgroundMessage): void {
+  console.info(`sent to tab ${tabId} ${JSON.stringify(msg)}`);
+  void chrome.tabs.sendMessage(tabId, msg);
+}
+
+async function handleContentMessage(
+  msg: Message,
+  tabId: number | undefined,
+): Promise<void> {
   switch (msg.type) {
     case MessageType.JOB_DISCOVERED:
       await handleJobDiscovered(msg);
@@ -68,6 +82,12 @@ async function handleContentMessage(msg: Message): Promise<void> {
       break;
     case MessageType.OTHER_JOB_ITEM_DISCOVERED:
       await handleOtherJobItemDiscovered(msg);
+      break;
+    case MessageType.JOB_INSIGHT_REQUESTED:
+      await handleJobInsightRequested(msg, tabId);
+      break;
+    case MessageType.WORK_HISTORY_ITEM_INSIGHT_REQUESTED:
+      await handleWorkHistoryItemInsightRequested(msg, tabId);
       break;
     default:
       break;
@@ -135,4 +155,44 @@ async function handleOtherJobItemDiscovered(
       error,
     );
   }
+}
+
+async function handleJobInsightRequested(
+  msg: JobInsightRequestedMessage,
+  tabId: number | undefined,
+): Promise<void> {
+  const rpcClient = await rpcClientReady;
+  const insight = await rpcClient.request<Insight>("job.get_job_insight", {
+    id: msg.id,
+  });
+  deliverInsight(tabId, msg, insight ?? {});
+}
+
+async function handleWorkHistoryItemInsightRequested(
+  msg: WorkHistoryItemInsightRequestedMessage,
+  tabId: number | undefined,
+): Promise<void> {
+  const rpcClient = await rpcClientReady;
+  const insight = await rpcClient.request<Insight>(
+    "job.get_work_history_item_insight",
+    { fingerprint: msg.fingerprint },
+  );
+  deliverInsight(tabId, msg, insight ?? {});
+}
+
+function deliverInsight(
+  tabId: number | undefined,
+  source: InsightRequestMessage,
+  insight: Insight,
+): void {
+  if (tabId === undefined) {
+    console.error("cannot deliver insight: missing tab id", source);
+    return;
+  }
+
+  sendMessageToContent(tabId, {
+    type: MessageType.INSIGHT_RECEIVED,
+    source,
+    insight,
+  });
 }
