@@ -7,6 +7,13 @@ export const DEFAULT_CONFIG_BASE_URL = "http://localhost:3001";
 export const CONFIG_DATA_STORAGE_KEY = "configData";
 export const CONFIG_ETAGS_STORAGE_KEY = "configEtags";
 
+export const PANEL_POSITION_STORAGE_KEY = "panelPosition";
+
+export type PanelPosition = {
+  x: number;
+  y: number;
+};
+
 export async function getBackendUrl(): Promise<string> {
   const result = await chrome.storage.local.get(BACKEND_URL_STORAGE_KEY);
   const url = result[BACKEND_URL_STORAGE_KEY];
@@ -60,6 +67,26 @@ export async function saveConfig(
   await chrome.storage.local.set({
     [CONFIG_DATA_STORAGE_KEY]: data,
     [CONFIG_ETAGS_STORAGE_KEY]: etags,
+  });
+}
+
+export async function getPanelPosition(): Promise<PanelPosition | null> {
+  const result = await chrome.storage.local.get(PANEL_POSITION_STORAGE_KEY);
+  const pos = result[PANEL_POSITION_STORAGE_KEY];
+  if (
+    typeof pos !== "object" ||
+    pos === null ||
+    typeof (pos as PanelPosition).x !== "number" ||
+    typeof (pos as PanelPosition).y !== "number"
+  ) {
+    return null;
+  }
+  return pos as PanelPosition;
+}
+
+export async function savePanelPosition(position: PanelPosition): Promise<void> {
+  await chrome.storage.local.set({
+    [PANEL_POSITION_STORAGE_KEY]: position,
   });
 }
 
