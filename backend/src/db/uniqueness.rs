@@ -96,7 +96,7 @@ pub async fn compute_percentiles(
                 WHERE f_inner.worker_id = $1
                   AND f_inner.target_id <> a.target_id
                   AND f_inner.{col} IS NOT NULL
-                ORDER BY (a.{col} <=> f_inner.{col})
+                ORDER BY d
                 LIMIT 10
             ) f
             WHERE a.worker_id = $1
