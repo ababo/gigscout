@@ -210,7 +210,7 @@ pub async fn compute_uniqueness(
             CROSS JOIN stats
         )
         SELECT
-            1 - LEAST(1, GREATEST(0, x)) AS uniqueness_score
+            LEAST(1, GREATEST(0, x)) AS uniqueness_score
         FROM norm
         "#
     );
