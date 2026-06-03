@@ -1,6 +1,7 @@
 use jiff::Timestamp;
 use jiff_sqlx::Timestamp as SqlxTimestamp;
 use jiff_sqlx::ToSqlx;
+use log::info;
 use sqlx::{PgPool, Row};
 
 #[derive(Debug)]
@@ -108,11 +109,31 @@ pub async fn compute_percentiles(
                 AVG(EXP(-10 * d)) AS s
             FROM neighbors
             GROUP BY target_id
+        ),
+        bounds AS (
+            SELECT
+                percentile_cont(0.01) WITHIN GROUP (ORDER BY s) AS p1,
+                percentile_cont(0.99) WITHIN GROUP (ORDER BY s) AS p99
+            FROM scored
         )
         SELECT
-            percentile_cont(0.01) WITHIN GROUP (ORDER BY s) AS p1,
-            percentile_cont(0.99) WITHIN GROUP (ORDER BY s) AS p99
-        FROM scored
+            bounds.p1,
+            bounds.p99,
+            (
+                SELECT s.target_id
+                FROM scored s
+                CROSS JOIN bounds b
+                ORDER BY ABS(s.s - b.p1), s.target_id
+                LIMIT 1
+            ) AS p1_target_id,
+            (
+                SELECT s.target_id
+                FROM scored s
+                CROSS JOIN bounds b
+                ORDER BY ABS(s.s - b.p99), s.target_id
+                LIMIT 1
+            ) AS p99_target_id
+        FROM bounds
         "#
     );
 
@@ -127,9 +148,19 @@ pub async fn compute_percentiles(
 
     let p1: Option<f64> = row.try_get("p1")?;
     let p99: Option<f64> = row.try_get("p99")?;
+    let p1_target_id: Option<String> = row.try_get("p1_target_id")?;
+    let p99_target_id: Option<String> = row.try_get("p99_target_id")?;
 
     match (p1, p99) {
-        (Some(p1), Some(p99)) => Ok(Some((p1, p99))),
+        (Some(p1), Some(p99)) => {
+            info!(
+                "compute_percentiles worker_id={worker_id} p1={p1} p99={p99} \
+                 p1_target_id={} p99_target_id={}",
+                p1_target_id.as_deref().unwrap_or("none"),
+                p99_target_id.as_deref().unwrap_or("none"),
+            );
+            Ok(Some((p1, p99)))
+        }
         _ => Ok(None),
     }
 }
