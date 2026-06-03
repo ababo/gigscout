@@ -192,6 +192,7 @@ function insightCacheKey(request: InsightRequest): string {
 }
 
 function forwardToPopup(msg: InsightReceivedMessage): void {
+  console.debug(`sent to panel ${JSON.stringify(msg)}`);
   ensurePopupFrame().contentWindow?.postMessage(msg, "*");
 }
 
