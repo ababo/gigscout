@@ -43,9 +43,7 @@ pub async fn get_uniqueness_stats(
         worker_id: row.try_get("worker_id")?,
         p1: row.try_get("p1")?,
         p99: row.try_get("p99")?,
-        updated_at: row
-            .try_get::<SqlxTimestamp, _>("updated_at")?
-            .to_jiff(),
+        updated_at: row.try_get::<SqlxTimestamp, _>("updated_at")?.to_jiff(),
     }))
 }
 
@@ -81,8 +79,9 @@ pub async fn compute_percentiles(
     worker_id: &str,
     column_name: &str,
 ) -> Result<Option<(f64, f64)>, sqlx::Error> {
-    let col = embedding_column(column_name)
-        .ok_or_else(|| sqlx::Error::Protocol(format!("unknown embedding column: {column_name}").into()))?;
+    let col = embedding_column(column_name).ok_or_else(|| {
+        sqlx::Error::Protocol(format!("unknown embedding column: {column_name}").into())
+    })?;
 
     let sql = format!(
         r#"
@@ -117,7 +116,10 @@ pub async fn compute_percentiles(
         "#
     );
 
-    let row = sqlx::query(&sql).bind(worker_id).fetch_optional(pool).await?;
+    let row = sqlx::query(&sql)
+        .bind(worker_id)
+        .fetch_optional(pool)
+        .await?;
 
     let Some(row) = row else {
         return Ok(None);
@@ -138,8 +140,9 @@ pub async fn compute_uniqueness(
     worker_id: &str,
     column_name: &str,
 ) -> Result<Option<f64>, sqlx::Error> {
-    let col = embedding_column(column_name)
-        .ok_or_else(|| sqlx::Error::Protocol(format!("unknown embedding column: {column_name}").into()))?;
+    let col = embedding_column(column_name).ok_or_else(|| {
+        sqlx::Error::Protocol(format!("unknown embedding column: {column_name}").into())
+    })?;
 
     let sql = format!(
         r#"

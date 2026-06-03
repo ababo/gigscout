@@ -17,9 +17,8 @@ pub async fn get_or_insert_job_activity(
     pool: &PgPool,
     activity: &mut JobActivity,
 ) -> Result<bool, sqlx::Error> {
-    let horizon = i32::try_from(activity.observation_horizon_mins).map_err(|_| {
-        sqlx::Error::Protocol("observation_horizon_mins exceeds i32 range".into())
-    })?;
+    let horizon = i32::try_from(activity.observation_horizon_mins)
+        .map_err(|_| sqlx::Error::Protocol("observation_horizon_mins exceeds i32 range".into()))?;
     let row = sqlx::query(
         r#"
         WITH inserted AS (

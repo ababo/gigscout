@@ -13,10 +13,7 @@ pub struct Job {
     pub data: Value,
 }
 
-pub async fn get_or_insert_job(
-    pool: &PgPool,
-    job: &mut Job,
-) -> Result<bool, sqlx::Error> {
+pub async fn get_or_insert_job(pool: &PgPool, job: &mut Job) -> Result<bool, sqlx::Error> {
     let row = sqlx::query(
         r#"
         WITH inserted AS (

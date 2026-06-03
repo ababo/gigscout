@@ -34,10 +34,7 @@ pub(crate) struct Bids {
     pub observed_at: String,
 }
 
-pub(super) async fn handle_get_job_insight(
-    state: &RpcState,
-    id: String,
-) -> RpcResult<Insight> {
+pub(super) async fn handle_get_job_insight(state: &RpcState, id: String) -> RpcResult<Insight> {
     Ok(Insight {
         job: build_job_insight(state, &id).await?,
     })
@@ -56,8 +53,8 @@ pub(super) async fn build_job_insight(
         .unwrap_or_default();
 
     let source = db::get_job_insight_source(&state.pool, job_id, &scorer_worker_id)
-    .await
-    .map_err(error::database_error)?;
+        .await
+        .map_err(error::database_error)?;
 
     let Some(source) = source else {
         return Ok(None);
@@ -88,10 +85,7 @@ pub(super) async fn build_job_insight(
     }))
 }
 
-async fn compute_job_uniqueness(
-    state: &RpcState,
-    job_id: &str,
-) -> RpcResult<Option<f64>> {
+async fn compute_job_uniqueness(state: &RpcState, job_id: &str) -> RpcResult<Option<f64>> {
     let embedder_worker_id = db::get_setting::<String>(&state.pool, EMBEDDER_WORKER_ID_SETTING)
         .await
         .map_err(error::database_error)?
@@ -101,8 +95,11 @@ async fn compute_job_uniqueness(
     let Some(embedder_worker_id) = embedder_worker_id else {
         return Ok(None);
     };
-    let embedding_column = match worker::load_embedder_embedding_column(&state.pool, &embedder_worker_id)
-        .await
+    let embedding_column = match worker::load_embedder_embedding_column(
+        &state.pool,
+        &embedder_worker_id,
+    )
+    .await
     {
         Ok(column) => column,
         Err(err) => {

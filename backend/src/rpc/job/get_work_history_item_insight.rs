@@ -1,5 +1,5 @@
-use super::{Insight, RpcState, error};
 use super::get_job_insight::build_job_insight;
+use super::{Insight, RpcState, error};
 use crate::{Fingerprint, db};
 use jsonrpsee::core::RpcResult;
 

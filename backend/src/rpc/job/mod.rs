@@ -41,17 +41,17 @@ pub(crate) trait JobApi {
     ) -> RpcResult<db::WorkHistoryItem>;
 
     #[method(name = "submit_other_job_relation", param_kind = map)]
-    async fn submit_other_job_relation(&self, src_job_id: String, dst_job_id: String)
-        -> RpcResult<()>;
+    async fn submit_other_job_relation(
+        &self,
+        src_job_id: String,
+        dst_job_id: String,
+    ) -> RpcResult<()>;
 
     #[method(name = "get_job_insight", param_kind = map)]
     async fn get_job_insight(&self, id: String) -> RpcResult<Insight>;
 
     #[method(name = "get_work_history_item_insight", param_kind = map)]
-    async fn get_work_history_item_insight(
-        &self,
-        fingerprint: Fingerprint,
-    ) -> RpcResult<Insight>;
+    async fn get_work_history_item_insight(&self, fingerprint: Fingerprint) -> RpcResult<Insight>;
 }
 
 #[async_trait]
@@ -97,10 +97,7 @@ impl JobApiServer for RpcState {
         get_job_insight::handle_get_job_insight(self, id).await
     }
 
-    async fn get_work_history_item_insight(
-        &self,
-        fingerprint: Fingerprint,
-    ) -> RpcResult<Insight> {
+    async fn get_work_history_item_insight(&self, fingerprint: Fingerprint) -> RpcResult<Insight> {
         get_work_history_item_insight::handle_get_work_history_item_insight(self, fingerprint).await
     }
 }
