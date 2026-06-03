@@ -3,16 +3,27 @@
   position: fixed;
   display: none;
   flex-direction: column;
-  width: 360px;
-  height: 480px;
+  width: 300px;
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
   z-index: 2147483647;
   pointer-events: auto;
   box-sizing: border-box;
   color-scheme: light;
-  font: 11px / 1.4 monospace;
-  color: #000;
+  font: 13px / 1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
+  color: #001e00;
   user-select: auto;
   cursor: default;
+  --panel-border: #cfcfcf;
+  --panel-bg: #ffffff;
+  --panel-surface: #f7f7f7;
+  --panel-muted: #5e6d55;
+  --panel-caption: #001e00;
+  --panel-track: #e4e4e4;
+  --color-red: #c62828;
+  --color-yellow: #f9a825;
+  --color-green: #14a800;
 }
 
 :host(.gigscout-panel--visible) {
@@ -20,26 +31,171 @@
 }
 
 .gigscout-panel-handle {
-  height: 24px;
-  line-height: 24px;
-  padding: 0 6px;
-  border: 1px solid #000;
+  flex-shrink: 0;
+  height: 28px;
+  line-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--panel-border);
   border-bottom: none;
-  background: #eee;
+  border-radius: 6px 6px 0 0;
+  background: var(--panel-surface);
+  color: var(--panel-caption);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   cursor: move;
   box-sizing: border-box;
   user-select: none;
 }
 
 .gigscout-panel-content {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   margin: 0;
-  border: 1px solid #000;
-  background: #fff;
+  border: 1px solid var(--panel-border);
+  border-radius: 0 0 6px 6px;
+  background: var(--panel-bg);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 4px;
-  white-space: pre-wrap;
+  padding: 8px;
   box-sizing: border-box;
+}
+
+.panel-empty {
+  margin: 0;
+  color: var(--panel-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.panel-section {
+  margin: 0 0 6px;
+  padding: 6px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  min-width: 0;
+}
+
+.panel-section:last-child {
+  margin-bottom: 0;
+}
+
+.panel-section > legend {
+  padding: 0 6px;
+  color: var(--panel-caption);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.panel-field {
+  margin-bottom: 10px;
+}
+
+.panel-field:last-child {
+  margin-bottom: 0;
+}
+
+.field-text-value {
+  color: var(--panel-caption);
+  font-size: 13px;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.field-label {
+  color: var(--panel-caption);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.field-percent {
+  color: var(--panel-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--panel-track);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.15s ease;
+}
+
+.progress-fill[data-color="red"] {
+  background: var(--color-red);
+}
+
+.progress-fill[data-color="yellow"] {
+  background: var(--color-yellow);
+}
+
+.progress-fill[data-color="green"] {
+  background: var(--color-green);
+}
+
+.distribution-track-wrap {
+  position: relative;
+  height: 10px;
+  margin: 6px 0 4px;
+}
+
+.distribution-track {
+  position: absolute;
+  inset: 3px 0;
+  border-radius: 3px;
+  background: var(--panel-track);
+}
+
+.distribution-marker {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 10px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--panel-caption);
+}
+
+.distribution-labels {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--panel-caption);
+}
+
+.distribution-min {
+  text-align: left;
+}
+
+.distribution-avg {
+  text-align: center;
+  font-weight: 600;
+}
+
+.distribution-max {
+  text-align: right;
+}
+
+.field-hint {
+  margin-top: 4px;
+  color: var(--panel-muted);
+  font-size: 11px;
+  line-height: 1.35;
 }

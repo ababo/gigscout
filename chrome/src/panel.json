@@ -1,0 +1,67 @@
+{
+  "emptyHint": "No insights yet.",
+  "sections": [
+    {
+      "caption": "Job",
+      "fields": [
+        {
+          "type": "text",
+          "value": "${job.title}",
+          "hint": "Title"
+        },
+        {
+          "type": "progress",
+          "label": "Uniqueness",
+          "value": "${job.uniqueness}",
+          "hint": "Fewer similar jobs → less competition.",
+          "colors": [
+            { "max": 0.33, "color": "red" },
+            { "max": 0.66, "color": "yellow" },
+            { "color": "green" }
+          ]
+        },
+        {
+          "type": "progress",
+          "label": "Requirement Maturity",
+          "value": "${job.requirement_maturity}",
+          "hint": "How complete and clear requirements are.",
+          "colors": [
+            { "max": 0.33, "color": "red" },
+            { "max": 0.66, "color": "yellow" },
+            { "color": "green" }
+          ]
+        },
+        {
+          "type": "progress",
+          "label": "Execution Feasibility",
+          "value": "${job.execution_feasibility}",
+          "hint": "How easy it is to implement.",
+          "colors": [
+            { "max": 0.33, "color": "red" },
+            { "max": 0.66, "color": "yellow" },
+            { "color": "green" }
+          ]
+        },
+        {
+          "type": "progress",
+          "label": "Scope Risk",
+          "value": "${job.scope_risk}",
+          "hint": "Chance requirements will change.",
+          "colors": [
+            { "max": 0.33, "color": "green" },
+            { "max": 0.66, "color": "yellow" },
+            { "color": "red" }
+          ]
+        },
+        {
+          "type": "distribution",
+          "label": "Bid Range",
+          "min": "$${job.bids.min}",
+          "avg": "$${job.bids.avg}",
+          "max": "$${job.bids.max}",
+          "hint": "Last seen ${timeAgo(job.bids.observed_at)}"
+        }
+      ]
+    }
+  ]
+}
