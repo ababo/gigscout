@@ -92,16 +92,16 @@ pub async fn compute_percentiles(
                 f.d
             FROM features a
             CROSS JOIN LATERAL (
-                SELECT (a.{col} <=> f_inner.{col}) AS d
+                SELECT (a."{col}" <=> f_inner."{col}") AS d
                 FROM features f_inner
                 WHERE f_inner.worker_id = $1
                   AND f_inner.target_id <> a.target_id
-                  AND f_inner.{col} IS NOT NULL
+                  AND f_inner."{col}" IS NOT NULL
                 ORDER BY d
                 LIMIT 10
             ) f
             WHERE a.worker_id = $1
-              AND a.{col} IS NOT NULL
+              AND a."{col}" IS NOT NULL
         ),
         scored AS (
             SELECT
@@ -178,20 +178,20 @@ pub async fn compute_uniqueness(
     let sql = format!(
         r#"
         WITH target AS (
-            SELECT {col}
+            SELECT "{col}"
             FROM features
             WHERE worker_id = $2
               AND target_id = $1
         ),
         top_neighbors AS (
             SELECT
-                (f.{col} <=> t.{col}) AS d
+                (f."{col}" <=> t."{col}") AS d
             FROM features f
             CROSS JOIN target t
             WHERE f.worker_id = $2
               AND f.target_id <> $1
-              AND f.{col} IS NOT NULL
-            ORDER BY (f.{col} <=> t.{col})
+              AND f."{col}" IS NOT NULL
+            ORDER BY (f."{col}" <=> t."{col}")
             LIMIT 10
         ),
         score AS (
