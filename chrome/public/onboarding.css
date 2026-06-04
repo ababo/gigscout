@@ -1,0 +1,107 @@
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 2rem 1.25rem 3rem;
+    max-width: 42rem;
+    margin-inline: auto;
+    font:
+        16px / 1.6 -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Roboto,
+        Helvetica,
+        Arial,
+        sans-serif;
+    color: #001e00;
+    background: #ffffff;
+}
+
+.onboarding-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    padding: 1.5rem 1rem;
+    background: #f7f7f7;
+    border: 1px solid #cfcfcf;
+    border-radius: 8px;
+}
+
+.onboarding-logo {
+    display: block;
+    width: 128px;
+    height: 128px;
+}
+
+h1 {
+    margin: 0;
+    font-size: 1.375rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
+    letter-spacing: -0.01em;
+}
+
+main {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+section {
+    margin: 0;
+}
+
+h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    color: #001e00;
+}
+
+p {
+    margin: 0 0 1rem;
+}
+
+p:last-child {
+    margin-bottom: 0;
+}
+
+hr {
+    margin: 1.75rem 0;
+    border: none;
+    border-top: 1px solid #cfcfcf;
+}
+
+ul {
+    margin: 0 0 1rem;
+    padding-left: 1.375rem;
+}
+
+li {
+    margin-bottom: 0.5rem;
+}
+
+li:last-child {
+    margin-bottom: 0;
+}
+
+kbd {
+    display: inline-block;
+    padding: 0.1em 0.45em;
+    font-family: inherit;
+    font-size: 0.9em;
+    font-weight: 500;
+    line-height: 1.4;
+    color: #001e00;
+    background: #f7f7f7;
+    border: 1px solid #cfcfcf;
+    border-radius: 4px;
+    box-shadow: 0 1px 0 #cfcfcf;
+}

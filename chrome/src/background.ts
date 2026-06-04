@@ -18,6 +18,12 @@ import { getBackendUrl } from "./storage";
 const CONFIG_UPDATE_ALARM = "config-update";
 const CONFIG_UPDATE_PERIOD_MINUTES = 5;
 
+const ONBOARDING_URL = chrome.runtime.getURL("onboarding.html");
+
+function openOnboardingTab(): void {
+  void chrome.tabs.create({ url: ONBOARDING_URL });
+}
+
 console.info("starting gigscout background worker");
 
 let rpcClientReady: Promise<JsonRpcClient>;
@@ -43,6 +49,16 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === CONFIG_UPDATE_ALARM) {
     void updateConfig();
   }
+});
+
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason === "install") {
+    openOnboardingTab();
+  }
+});
+
+chrome.action.onClicked.addListener(() => {
+  openOnboardingTab();
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
