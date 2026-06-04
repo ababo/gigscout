@@ -437,21 +437,45 @@ function currentPanelPosition(): PanelPosition {
   };
 }
 
-function isPanelShown(): boolean {
+export function isPanelShown(): boolean {
   return host?.classList.contains("gigscout-panel--visible") ?? false;
 }
 
 function isPointerOverPanelBounds(): boolean {
+  return isPointerOverPanelAt(lastPointerX, lastPointerY);
+}
+
+export function isPointerOverPanelAt(
+  clientX: number,
+  clientY: number,
+): boolean {
   if (!isPanelShown() || !host) {
     return false;
   }
   const rect = host.getBoundingClientRect();
   return (
-    lastPointerX >= rect.left &&
-    lastPointerX <= rect.right &&
-    lastPointerY >= rect.top &&
-    lastPointerY <= rect.bottom
+    clientX >= rect.left &&
+    clientX <= rect.right &&
+    clientY >= rect.top &&
+    clientY <= rect.bottom
   );
+}
+
+export function getLastPointer(): { x: number; y: number } {
+  return { x: lastPointerX, y: lastPointerY };
+}
+
+/** Topmost page element under (x, y), skipping the GigScout panel host. */
+export function hitTestPageTarget(
+  clientX: number,
+  clientY: number,
+): Element | null {
+  for (const element of document.elementsFromPoint(clientX, clientY)) {
+    if (!isInsidePanel(element)) {
+      return element;
+    }
+  }
+  return null;
 }
 
 export function tryHidePanel(): void {

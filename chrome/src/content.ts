@@ -216,38 +216,38 @@ function initialScan() {
   discoverInSubtree(document.body);
 }
 
+let ctrlHeld = false;
+let lastResolvedHitElement: Element | null = null;
+
 function clearHoverState() {
   clearJobHoverState();
+  lastResolvedHitElement = null;
 }
 
-function handleKeyDown(event: KeyboardEvent) {
-  if (event.key === "Control" && !event.repeat) {
-    void panel.showPanel();
+/** Resolves insight target at viewport coordinates while Ctrl insight mode is active. */
+function resolveInsightAtPoint(clientX: number, clientY: number): boolean {
+  if (!jobSelectors) {
+    return false;
   }
-}
 
-function handlePointerMove(event: PointerEvent) {
-  panel.trackPointerAndPanelVisibility(event);
+  if (panel.isPointerOverPanelAt(clientX, clientY)) {
+    return false;
+  }
 
-  if (!event.ctrlKey) {
+  const hit = panel.hitTestPageTarget(clientX, clientY);
+  if (!hit) {
     clearHoverState();
-    return;
+    return false;
   }
 
-  const target = event.target;
-  if (!(target instanceof Node)) {
+  if (hit === lastResolvedHitElement) {
+    return true;
+  }
+
+  const result = findWinningRule(hit);
+  if (!result) {
     clearHoverState();
-    return;
-  }
-
-  if (panel.isPointerEventInsidePanel(event)) {
-    return;
-  }
-
-  const result = findWinningRule(target);
-  if (!result || !jobSelectors) {
-    clearHoverState();
-    return;
+    return false;
   }
 
   const handled = handleJobHover(
@@ -258,11 +258,58 @@ function handlePointerMove(event: PointerEvent) {
   );
   if (!handled) {
     clearHoverState();
+    return false;
   }
+
+  lastResolvedHitElement = hit;
+  return true;
+}
+
+function syncPanelVisibility(resolved: boolean): void {
+  if (resolved) {
+    if (!panel.isPanelShown()) {
+      void panel.showPanel();
+    }
+    return;
+  }
+  if (ctrlHeld) {
+    panel.tryHidePanel();
+  }
+}
+
+function handleKeyDown(event: KeyboardEvent) {
+  if (event.key === "Control" && !event.repeat) {
+    ctrlHeld = true;
+    const { x, y } = panel.getLastPointer();
+    syncPanelVisibility(resolveInsightAtPoint(x, y));
+  }
+}
+
+function handlePointerMove(event: PointerEvent) {
+  panel.trackPointerAndPanelVisibility(event);
+  ctrlHeld = event.ctrlKey;
+
+  if (!event.ctrlKey) {
+    clearHoverState();
+    return;
+  }
+
+  syncPanelVisibility(
+    resolveInsightAtPoint(event.clientX, event.clientY),
+  );
+}
+
+function handleScroll(): void {
+  if (!ctrlHeld) {
+    return;
+  }
+  const { x, y } = panel.getLastPointer();
+  syncPanelVisibility(resolveInsightAtPoint(x, y));
 }
 
 function handleKeyUp(event: KeyboardEvent) {
   if (event.key === "Control") {
+    ctrlHeld = false;
     clearHoverState();
     panel.tryHidePanel();
   }
@@ -287,6 +334,10 @@ function registerPanelAndHoverListeners(): void {
   document.addEventListener("keydown", handleKeyDown);
   document.addEventListener("pointermove", handlePointerMove);
   document.addEventListener("keyup", handleKeyUp);
+  document.addEventListener("scroll", handleScroll, {
+    capture: true,
+    passive: true,
+  });
   document.addEventListener("mousemove", (event) => {
     panel.handlePanelDragMove(event);
   });
