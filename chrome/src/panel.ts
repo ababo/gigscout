@@ -51,6 +51,8 @@ type SectionDef = {
 };
 
 type PanelDefinition = {
+  loadingHint: string;
+  unavailableHint: string;
   emptyHint: string;
   sections: SectionDef[];
 };
@@ -356,6 +358,14 @@ function renderField(field: FieldDef, insight: Insight): HTMLElement | null {
   }
 }
 
+function renderPanelHint(container: HTMLElement, text: string): void {
+  container.replaceChildren();
+  const hint = document.createElement("p");
+  hint.className = "panel-empty";
+  hint.textContent = text;
+  container.append(hint);
+}
+
 function renderPanelContent(container: HTMLElement, insight: Insight): void {
   container.replaceChildren();
 
@@ -522,6 +532,26 @@ export async function showPanel(): Promise<void> {
   applyPanelPosition(stored ?? defaultPanelPosition());
   panelHost.classList.add("gigscout-panel--visible");
   wasPointerOverPanel = isPointerOverPanelBounds();
+}
+
+export function showPanelLoading(): void {
+  ensurePanelHost();
+  if (contentEl) {
+    renderPanelHint(contentEl, panelDefinition.loadingHint);
+    if (isPanelShown()) {
+      applyPanelPosition(currentPanelPosition());
+    }
+  }
+}
+
+export function showPanelUnavailable(): void {
+  ensurePanelHost();
+  if (contentEl) {
+    renderPanelHint(contentEl, panelDefinition.unavailableHint);
+    if (isPanelShown()) {
+      applyPanelPosition(currentPanelPosition());
+    }
+  }
 }
 
 export function updateInsight(msg: InsightReceivedMessage): void {

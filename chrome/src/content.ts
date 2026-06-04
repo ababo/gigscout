@@ -82,6 +82,32 @@ type InsightRequest =
 
 const EMPTY_INSIGHT: Insight = {};
 const insightCache = new Map<string, Insight>();
+const INSIGHT_PENDING_TIMEOUT_MS = 3000;
+const pendingInsightTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let activePendingInsightKey: string | null = null;
+
+function clearPendingInsightWait(key: string): void {
+  const timer = pendingInsightTimers.get(key);
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    pendingInsightTimers.delete(key);
+  }
+}
+
+function schedulePendingInsightWait(key: string): void {
+  clearPendingInsightWait(key);
+  activePendingInsightKey = key;
+  panel.showPanelLoading();
+  pendingInsightTimers.set(
+    key,
+    setTimeout(() => {
+      pendingInsightTimers.delete(key);
+      if (activePendingInsightKey === key && !insightCache.has(key)) {
+        panel.showPanelUnavailable();
+      }
+    }, INSIGHT_PENDING_TIMEOUT_MS),
+  );
+}
 
 function insightCacheKey(request: InsightRequest): string {
   if (request.type === MessageType.JOB_INSIGHT_REQUESTED) {
@@ -93,6 +119,10 @@ function insightCacheKey(request: InsightRequest): string {
 function requestInsight(request: InsightRequest): void {
   const key = insightCacheKey(request);
   if (insightCache.has(key)) {
+    clearPendingInsightWait(key);
+    if (activePendingInsightKey === key) {
+      activePendingInsightKey = null;
+    }
     panel.updateInsight({
       type: MessageType.INSIGHT_RECEIVED,
       source: request,
@@ -100,6 +130,7 @@ function requestInsight(request: InsightRequest): void {
     });
     return;
   }
+  schedulePendingInsightWait(key);
   sendMessageToBackground(request);
 }
 
@@ -113,10 +144,16 @@ chrome.runtime.onMessage.addListener((msg) => {
 
 function handleBackgroundMessage(msg: BackgroundMessage): void {
   switch (msg.type) {
-    case MessageType.INSIGHT_RECEIVED:
-      insightCache.set(insightCacheKey(msg.source), msg.insight);
+    case MessageType.INSIGHT_RECEIVED: {
+      const key = insightCacheKey(msg.source);
+      clearPendingInsightWait(key);
+      if (activePendingInsightKey === key) {
+        activePendingInsightKey = null;
+      }
+      insightCache.set(key, msg.insight);
       panel.updateInsight(msg);
       break;
+    }
     default:
       break;
   }

@@ -1,4 +1,6 @@
 {
+  "loadingHint": "Loading…",
+  "unavailableHint": "Insights are temporarily unavailable. Check your connection and try again.",
   "emptyHint": "No insights yet.",
   "sections": [
     {
