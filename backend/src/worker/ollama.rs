@@ -57,9 +57,11 @@ async fn tick(
     };
 
     let mode = match config.embedding_field.as_deref() {
-        Some("embedding_1024") => Mode::Embed,
-        Some(other) => return Err(WorkerError::UnknownEmbeddingField(other.to_string())),
         None => Mode::Generate,
+        Some(field) => {
+            db::embedding_column(field)?;
+            Mode::Embed
+        }
     };
     let endpoint = format!("{}{}", config.url.trim_end_matches('/'), mode.path());
 

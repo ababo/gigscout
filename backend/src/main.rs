@@ -10,7 +10,7 @@ use log::info;
 use sqlx::{migrate::Migrator, postgres::PgPoolOptions};
 use std::env;
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::PathBuf;
 
 #[tokio::main]
 async fn main() {
@@ -23,7 +23,9 @@ async fn main() {
         .await
         .expect("failed to connect to database");
 
-    let migrations_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    let migrations_path = std::env::var("MIGRATIONS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("migrations"));
     let migrator = Migrator::new(migrations_path)
         .await
         .expect("failed to load database migrations");

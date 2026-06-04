@@ -3,6 +3,7 @@ use jiff_sqlx::Timestamp as SqlxTimestamp;
 use jiff_sqlx::ToSqlx;
 use log::info;
 use sqlx::{PgPool, Row};
+use thiserror::Error;
 
 #[derive(Debug)]
 #[allow(dead_code)]
@@ -13,11 +14,21 @@ pub struct UniquenessStats {
     pub updated_at: Timestamp,
 }
 
+#[derive(Debug, Error)]
+#[error("unknown embedding column: {0}")]
+pub struct UnknownEmbeddingColumnError(pub String);
+
+impl From<UnknownEmbeddingColumnError> for sqlx::Error {
+    fn from(err: UnknownEmbeddingColumnError) -> Self {
+        sqlx::Error::Protocol(err.to_string())
+    }
+}
+
 /// Validates an embedding column name from embedder worker config before SQL interpolation.
-pub fn embedding_column(name: &str) -> Option<&'static str> {
+pub fn embedding_column(name: &str) -> Result<&'static str, UnknownEmbeddingColumnError> {
     match name {
-        "embedding_1024" => Some("embedding_1024"),
-        _ => None,
+        "embedding_1024" => Ok("embedding_1024"),
+        _ => Err(UnknownEmbeddingColumnError(name.to_string())),
     }
 }
 
@@ -80,9 +91,7 @@ pub async fn compute_percentiles(
     worker_id: &str,
     column_name: &str,
 ) -> Result<Option<(f64, f64)>, sqlx::Error> {
-    let col = embedding_column(column_name).ok_or_else(|| {
-        sqlx::Error::Protocol(format!("unknown embedding column: {column_name}").into())
-    })?;
+    let col = embedding_column(column_name)?;
 
     let sql = format!(
         r#"
@@ -171,9 +180,7 @@ pub async fn compute_uniqueness(
     worker_id: &str,
     column_name: &str,
 ) -> Result<Option<f64>, sqlx::Error> {
-    let col = embedding_column(column_name).ok_or_else(|| {
-        sqlx::Error::Protocol(format!("unknown embedding column: {column_name}").into())
-    })?;
+    let col = embedding_column(column_name)?;
 
     let sql = format!(
         r#"
@@ -225,5 +232,5 @@ pub async fn compute_uniqueness(
         return Ok(None);
     };
 
-    Ok(row.try_get("uniqueness_score")?)
+    row.try_get("uniqueness_score")
 }

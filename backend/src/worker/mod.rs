@@ -1,7 +1,7 @@
 mod ollama;
 mod uniqueness_stats;
 
-use crate::db::{self, get_setting};
+use crate::db::{self, UnknownEmbeddingColumnError, get_setting};
 use log::{error, info};
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -31,6 +31,12 @@ pub enum WorkerError {
     RequestNotObject,
     #[error("embedder worker \"{0}\" is missing or not configured for embeddings")]
     InvalidEmbedderConfig(String),
+}
+
+impl From<UnknownEmbeddingColumnError> for WorkerError {
+    fn from(err: UnknownEmbeddingColumnError) -> Self {
+        WorkerError::UnknownEmbeddingField(err.0)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -98,7 +104,7 @@ pub(crate) async fn load_embedder_embedding_column(
         ));
     };
 
-    db::embedding_column(&field).ok_or_else(|| WorkerError::UnknownEmbeddingField(field))
+    db::embedding_column(&field).map_err(Into::into)
 }
 
 pub async fn spawn_all(pool: PgPool) {
