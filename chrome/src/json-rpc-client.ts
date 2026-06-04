@@ -175,7 +175,14 @@ export class JsonRpcClient {
     this.pending.delete(response.id);
 
     if (response.error) {
-      pending.reject(new Error(response.error.message));
+      const detail =
+        typeof response.error.data === "string"
+          ? response.error.data
+          : undefined;
+      const message = detail
+        ? `${response.error.message}: ${detail}`
+        : response.error.message;
+      pending.reject(new Error(message));
       return;
     }
 

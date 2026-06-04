@@ -149,6 +149,9 @@ fn parse_posted_at_age_secs(input: &str) -> Option<i64> {
     if value == "yesterday" {
         return Some(SECS_PER_DAY);
     }
+    if let Some(secs) = parse_last_unit_age_secs(&value) {
+        return Some(secs);
+    }
 
     let mut parts = value.split_whitespace();
     let amount = parts.next()?.parse::<i64>().ok()?;
@@ -168,4 +171,57 @@ fn parse_posted_at_age_secs(input: &str) -> Option<i64> {
         _ => return None,
     };
     amount.checked_mul(secs_per_unit)
+}
+
+/// Upwork-style phrases such as "last week" (one unit ago, no numeric prefix).
+fn parse_last_unit_age_secs(value: &str) -> Option<i64> {
+    const SECS_PER_MINUTE: i64 = 60;
+    const SECS_PER_HOUR: i64 = 60 * SECS_PER_MINUTE;
+    const SECS_PER_DAY: i64 = 24 * SECS_PER_HOUR;
+    const SECS_PER_WEEK: i64 = 7 * SECS_PER_DAY;
+    const SECS_PER_MONTH: i64 = 30 * SECS_PER_DAY;
+    const SECS_PER_YEAR: i64 = 365 * SECS_PER_DAY;
+
+    let mut parts = value.split_whitespace();
+    if parts.next()? != "last" {
+        return None;
+    }
+    let unit = parts.next()?;
+    if parts.next().is_some() {
+        return None;
+    }
+
+    match unit {
+        "minute" | "minutes" => Some(SECS_PER_MINUTE),
+        "hour" | "hours" => Some(SECS_PER_HOUR),
+        "day" | "days" => Some(SECS_PER_DAY),
+        "week" | "weeks" => Some(SECS_PER_WEEK),
+        "month" | "months" => Some(SECS_PER_MONTH),
+        "year" | "years" => Some(SECS_PER_YEAR),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_posted_at_age_secs;
+
+    #[test]
+    fn posted_at_last_week() {
+        assert_eq!(parse_posted_at_age_secs("last week"), Some(7 * 24 * 60 * 60));
+    }
+
+    #[test]
+    fn posted_at_phrases() {
+        assert_eq!(parse_posted_at_age_secs("just now"), Some(0));
+        assert_eq!(parse_posted_at_age_secs("yesterday"), Some(24 * 60 * 60));
+        assert_eq!(parse_posted_at_age_secs("5 days ago"), Some(5 * 24 * 60 * 60));
+        assert_eq!(parse_posted_at_age_secs("last month"), Some(30 * 24 * 60 * 60));
+    }
+
+    #[test]
+    fn posted_at_rejects_unknown() {
+        assert_eq!(parse_posted_at_age_secs("last week ago"), None);
+        assert_eq!(parse_posted_at_age_secs("recently"), None);
+    }
 }
