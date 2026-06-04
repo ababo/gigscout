@@ -1,6 +1,5 @@
 {
   "manifest_version": 3,
-  "name": "GigScout",
   "version": "0.1.0",
   "icons": {
     "128": "icons/128.png",
@@ -18,12 +17,6 @@
     "service_worker": "background.js"
   },
   "permissions": ["storage", "alarms"],
-  "host_permissions": [
-    "http://127.0.0.1/*",
-    "ws://127.0.0.1/*",
-    "http://localhost:3001/*",
-    "https://*/*"
-  ],
   "content_scripts": [
     {
       "matches": ["https://www.upwork.com/*"],

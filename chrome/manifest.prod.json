@@ -1,0 +1,7 @@
+{
+  "name": "GigScout",
+  "host_permissions": [
+    "https://gigscout.pro/registry/*",
+    "wss://gigscout.pro/api/ws"
+  ]
+}

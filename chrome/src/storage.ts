@@ -1,8 +1,8 @@
 export const BACKEND_URL_STORAGE_KEY = "backendUrl";
-export const DEFAULT_BACKEND_URL = "ws://127.0.0.1:3000";
+export const DEFAULT_BACKEND_URL = __DEFAULT_BACKEND_URL__;
 
 export const CONFIG_BASE_URL_STORAGE_KEY = "configBaseUrl";
-export const DEFAULT_CONFIG_BASE_URL = "http://localhost:3001";
+export const DEFAULT_CONFIG_BASE_URL = __DEFAULT_CONFIG_BASE_URL__;
 
 export const CONFIG_DATA_STORAGE_KEY = "configData";
 export const CONFIG_ETAGS_STORAGE_KEY = "configEtags";
