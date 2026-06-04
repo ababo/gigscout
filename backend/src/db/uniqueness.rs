@@ -1,9 +1,34 @@
+use super::get_setting;
 use jiff::Timestamp;
 use jiff_sqlx::Timestamp as SqlxTimestamp;
 use jiff_sqlx::ToSqlx;
 use log::info;
 use sqlx::{PgPool, Row};
 use thiserror::Error;
+
+pub const UNIQUENESS_NEIGHBOR_COUNT_SETTING: &str = "insight.uniqueness_neighbor_count";
+const MAX_UNIQUENESS_NEIGHBOR_COUNT: u32 = 100;
+
+#[derive(Debug, Error)]
+pub enum UniquenessNeighborCountError {
+    #[error("setting \"{UNIQUENESS_NEIGHBOR_COUNT_SETTING}\" is not set")]
+    Missing,
+    #[error(transparent)]
+    Database(#[from] sqlx::Error),
+}
+
+pub fn clamp_uniqueness_neighbor_count(count: u32) -> u32 {
+    count.clamp(1, MAX_UNIQUENESS_NEIGHBOR_COUNT)
+}
+
+pub async fn uniqueness_neighbor_count(
+    pool: &PgPool,
+) -> Result<u32, UniquenessNeighborCountError> {
+    let Some(count) = get_setting::<u32>(pool, UNIQUENESS_NEIGHBOR_COUNT_SETTING).await? else {
+        return Err(UniquenessNeighborCountError::Missing);
+    };
+    Ok(clamp_uniqueness_neighbor_count(count))
+}
 
 #[derive(Debug)]
 #[allow(dead_code)]
@@ -90,8 +115,10 @@ pub async fn compute_percentiles(
     pool: &PgPool,
     worker_id: &str,
     column_name: &str,
+    neighbor_count: u32,
 ) -> Result<Option<(f64, f64)>, sqlx::Error> {
     let col = embedding_column(column_name)?;
+    let neighbor_count = clamp_uniqueness_neighbor_count(neighbor_count);
 
     let sql = format!(
         r#"
@@ -107,7 +134,7 @@ pub async fn compute_percentiles(
                   AND f_inner.target_id <> a.target_id
                   AND f_inner."{col}" IS NOT NULL
                 ORDER BY d
-                LIMIT 10
+                LIMIT {neighbor_count}
             ) f
             WHERE a.worker_id = $1
               AND a."{col}" IS NOT NULL
@@ -163,7 +190,7 @@ pub async fn compute_percentiles(
     match (p1, p99) {
         (Some(p1), Some(p99)) => {
             info!(
-                "compute_percentiles worker_id={worker_id} p1={p1} p99={p99} \
+                "compute_percentiles worker_id={worker_id} neighbor_count={neighbor_count} p1={p1} p99={p99} \
                  p1_target_id={} p99_target_id={}",
                 p1_target_id.as_deref().unwrap_or("none"),
                 p99_target_id.as_deref().unwrap_or("none"),
@@ -179,8 +206,10 @@ pub async fn compute_uniqueness(
     target_id: &str,
     worker_id: &str,
     column_name: &str,
+    neighbor_count: u32,
 ) -> Result<Option<f64>, sqlx::Error> {
     let col = embedding_column(column_name)?;
+    let neighbor_count = clamp_uniqueness_neighbor_count(neighbor_count);
 
     let sql = format!(
         r#"
@@ -199,7 +228,7 @@ pub async fn compute_uniqueness(
               AND f.target_id <> $1
               AND f."{col}" IS NOT NULL
             ORDER BY (f."{col}" <=> t."{col}")
-            LIMIT 10
+            LIMIT {neighbor_count}
         ),
         score AS (
             SELECT AVG(EXP(-10 * d)) AS s
@@ -233,4 +262,17 @@ pub async fn compute_uniqueness(
     };
 
     row.try_get("uniqueness_score")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamp_uniqueness_neighbor_count;
+
+    #[test]
+    fn neighbor_count_clamp() {
+        assert_eq!(clamp_uniqueness_neighbor_count(0), 1);
+        assert_eq!(clamp_uniqueness_neighbor_count(5), 5);
+        assert_eq!(clamp_uniqueness_neighbor_count(10), 10);
+        assert_eq!(clamp_uniqueness_neighbor_count(200), 100);
+    }
 }

@@ -63,14 +63,15 @@ INSERT INTO settings (id, value) VALUES
 -- Bare worker ids from worker.list (e.g. "scorer", "embedder"), matching features.worker_id
 INSERT INTO settings (id, value) VALUES
 ('insight.scorer_worker_id', '"scorer"'::jsonb),
-('insight.embedder_worker_id', '"embedder"'::jsonb);
+('insight.embedder_worker_id', '"embedder"'::jsonb),
+('insight.uniqueness_neighbor_count', '5'::jsonb);
 
 -- Uniqueness stats worker: each instance declares which embedder it maintains stats for
 INSERT INTO settings (id, value) VALUES
 ('worker.embedder_uniqueness_stats', '{"type":"uniqueness_stats","worker_id":"embedder"}'::jsonb);
 ```
 
-Worker configs use the `worker.{id}` settings key (e.g. `worker.scorer`); feature rows use the bare id (`scorer`). Insight uses `insight.scorer_worker_id` and `insight.embedder_worker_id` to select which feature rows and uniqueness stats to show. Include `embedder_uniqueness_stats` in `worker.list` alongside `scorer` and `embedder`; you can run multiple uniqueness stats workers (each with its own `worker.{id}` config and `worker_id` field).
+Worker configs use the `worker.{id}` settings key (e.g. `worker.scorer`); feature rows use the bare id (`scorer`). Insight uses `insight.scorer_worker_id` and `insight.embedder_worker_id` to select which feature rows and uniqueness stats to show. `insight.uniqueness_neighbor_count` (required) sets how many nearest embedding neighbors are used for uniqueness scoring and percentile calibration (clamped 1–100); use a smaller value when the embedder corpus is small. After changing it, let the uniqueness stats worker refresh p1/p99. Include `embedder_uniqueness_stats` in `worker.list` alongside `scorer` and `embedder`; you can run multiple uniqueness stats workers (each with its own `worker.{id}` config and `worker_id` field).
 
 **Existing database:** add the table and settings manually:
 

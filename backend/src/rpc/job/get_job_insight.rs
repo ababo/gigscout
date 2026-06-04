@@ -110,9 +110,29 @@ async fn compute_job_uniqueness(state: &RpcState, job_id: &str) -> RpcResult<Opt
         }
     };
 
-    db::compute_uniqueness(&state.pool, job_id, &embedder_worker_id, embedding_column)
-        .await
-        .map_err(error::database_error)
+    let neighbor_count = match db::uniqueness_neighbor_count(&state.pool).await {
+        Ok(count) => count,
+        Err(db::UniquenessNeighborCountError::Missing) => {
+            warn!(
+                "job insight uniqueness skipped job_id={job_id}: setting \"{}\" is not set",
+                db::UNIQUENESS_NEIGHBOR_COUNT_SETTING
+            );
+            return Ok(None);
+        }
+        Err(db::UniquenessNeighborCountError::Database(err)) => {
+            return Err(error::database_error(err));
+        }
+    };
+
+    db::compute_uniqueness(
+        &state.pool,
+        job_id,
+        &embedder_worker_id,
+        embedding_column,
+        neighbor_count,
+    )
+    .await
+    .map_err(error::database_error)
 }
 
 /// Bare worker id for `features.worker_id` (strips a mistaken `worker.` prefix from settings).

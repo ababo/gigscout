@@ -1,5 +1,7 @@
 use super::{UniquenessStatsConfig, WorkerError};
-use crate::db::{compute_percentiles, get_uniqueness_stats, upsert_uniqueness_stats};
+use crate::db::{
+    compute_percentiles, get_uniqueness_stats, uniqueness_neighbor_count, upsert_uniqueness_stats,
+};
 use jiff::Timestamp;
 use log::{error, info, warn};
 use sqlx::PgPool;
@@ -44,10 +46,17 @@ async fn refresh_if_due(
         return Ok(false);
     }
 
+    let neighbor_count = uniqueness_neighbor_count(pool).await?;
+
     let started = Instant::now();
-    let Some((p1, p99)) = compute_percentiles(pool, &embedder_worker_id, embedding_column)
-        .await
-        .map_err(WorkerError::Database)?
+    let Some((p1, p99)) = compute_percentiles(
+        pool,
+        &embedder_worker_id,
+        embedding_column,
+        neighbor_count,
+    )
+    .await
+    .map_err(WorkerError::Database)?
     else {
         warn!(
             "worker \"{worker_name}\": uniqueness stats skipped embedder_worker_id={embedder_worker_id} reason=empty_corpus took {:?}",
@@ -62,7 +71,7 @@ async fn refresh_if_due(
         .map_err(WorkerError::Database)?;
 
     info!(
-        "worker \"{worker_name}\": uniqueness stats updated embedder_worker_id={embedder_worker_id} p1={p1} p99={p99} took {:?}",
+        "worker \"{worker_name}\": uniqueness stats updated embedder_worker_id={embedder_worker_id} neighbor_count={neighbor_count} p1={p1} p99={p99} took {:?}",
         started.elapsed(),
     );
 

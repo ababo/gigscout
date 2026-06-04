@@ -1,7 +1,7 @@
 mod ollama;
 mod uniqueness_stats;
 
-use crate::db::{self, UnknownEmbeddingColumnError, get_setting};
+use crate::db::{self, UnknownEmbeddingColumnError, UniquenessNeighborCountError, get_setting};
 use log::{error, info};
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -31,6 +31,8 @@ pub enum WorkerError {
     RequestNotObject,
     #[error("embedder worker \"{0}\" is missing or not configured for embeddings")]
     InvalidEmbedderConfig(String),
+    #[error(transparent)]
+    UniquenessNeighborCount(#[from] UniquenessNeighborCountError),
 }
 
 impl From<UnknownEmbeddingColumnError> for WorkerError {
