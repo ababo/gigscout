@@ -135,11 +135,13 @@ fn activity_observation_keys(activity_observation: &Value) -> String {
 
 /// Age in seconds since posting. Uses fixed-length units so it can be subtracted from [`Timestamp`].
 fn parse_posted_at_age_secs(input: &str) -> Option<i64> {
+    const SECS_PER_SECOND: i64 = 1;
     const SECS_PER_MINUTE: i64 = 60;
     const SECS_PER_HOUR: i64 = 60 * SECS_PER_MINUTE;
     const SECS_PER_DAY: i64 = 24 * SECS_PER_HOUR;
     const SECS_PER_WEEK: i64 = 7 * SECS_PER_DAY;
     const SECS_PER_MONTH: i64 = 30 * SECS_PER_DAY;
+    const SECS_PER_QUARTER: i64 = 3 * SECS_PER_MONTH;
     const SECS_PER_YEAR: i64 = 365 * SECS_PER_DAY;
 
     let value = input.trim().to_lowercase();
@@ -162,11 +164,13 @@ fn parse_posted_at_age_secs(input: &str) -> Option<i64> {
     }
 
     let secs_per_unit = match unit {
+        "second" | "seconds" => SECS_PER_SECOND,
         "minute" | "minutes" => SECS_PER_MINUTE,
         "hour" | "hours" => SECS_PER_HOUR,
         "day" | "days" => SECS_PER_DAY,
         "week" | "weeks" => SECS_PER_WEEK,
         "month" | "months" => SECS_PER_MONTH,
+        "quarter" | "quarters" => SECS_PER_QUARTER,
         "year" | "years" => SECS_PER_YEAR,
         _ => return None,
     };
@@ -175,11 +179,13 @@ fn parse_posted_at_age_secs(input: &str) -> Option<i64> {
 
 /// Upwork-style phrases such as "last week" (one unit ago, no numeric prefix).
 fn parse_last_unit_age_secs(value: &str) -> Option<i64> {
+    const SECS_PER_SECOND: i64 = 1;
     const SECS_PER_MINUTE: i64 = 60;
     const SECS_PER_HOUR: i64 = 60 * SECS_PER_MINUTE;
     const SECS_PER_DAY: i64 = 24 * SECS_PER_HOUR;
     const SECS_PER_WEEK: i64 = 7 * SECS_PER_DAY;
     const SECS_PER_MONTH: i64 = 30 * SECS_PER_DAY;
+    const SECS_PER_QUARTER: i64 = 3 * SECS_PER_MONTH;
     const SECS_PER_YEAR: i64 = 365 * SECS_PER_DAY;
 
     let mut parts = value.split_whitespace();
@@ -192,11 +198,13 @@ fn parse_last_unit_age_secs(value: &str) -> Option<i64> {
     }
 
     match unit {
+        "second" | "seconds" => Some(SECS_PER_SECOND),
         "minute" | "minutes" => Some(SECS_PER_MINUTE),
         "hour" | "hours" => Some(SECS_PER_HOUR),
         "day" | "days" => Some(SECS_PER_DAY),
         "week" | "weeks" => Some(SECS_PER_WEEK),
         "month" | "months" => Some(SECS_PER_MONTH),
+        "quarter" | "quarters" => Some(SECS_PER_QUARTER),
         "year" | "years" => Some(SECS_PER_YEAR),
         _ => None,
     }
@@ -218,13 +226,23 @@ mod tests {
     fn posted_at_phrases() {
         assert_eq!(parse_posted_at_age_secs("just now"), Some(0));
         assert_eq!(parse_posted_at_age_secs("yesterday"), Some(24 * 60 * 60));
+        assert_eq!(parse_posted_at_age_secs("10 seconds ago"), Some(10));
+        assert_eq!(parse_posted_at_age_secs("1 minute ago"), Some(60));
         assert_eq!(
             parse_posted_at_age_secs("5 days ago"),
             Some(5 * 24 * 60 * 60)
         );
         assert_eq!(
+            parse_posted_at_age_secs("3 quarters ago"),
+            Some(3 * 3 * 30 * 24 * 60 * 60)
+        );
+        assert_eq!(
             parse_posted_at_age_secs("last month"),
             Some(30 * 24 * 60 * 60)
+        );
+        assert_eq!(
+            parse_posted_at_age_secs("last quarter"),
+            Some(3 * 30 * 24 * 60 * 60)
         );
     }
 
