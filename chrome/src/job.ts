@@ -70,12 +70,15 @@ type InsightRequest =
   | JobInsightRequestedMessage
   | WorkHistoryItemInsightRequestedMessage;
 
-let lastHoveredJobId: string | null = null;
-let lastHoveredJobElement: HTMLElement | null = null;
-let lastHoveredWorkFingerprint: string | null = null;
-let lastHoveredWorkElement: HTMLElement | null = null;
-let lastHoveredOtherJobFingerprint: string | null = null;
-let lastHoveredOtherJobElement: HTMLElement | null = null;
+type HoverKind = JobExtractionRule["itemKind"];
+
+type HoverState = {
+  kind: HoverKind | null;
+  element: HTMLElement | null;
+  key: string | null;
+};
+
+let hoverState: HoverState = { kind: null, element: null, key: null };
 
 function getUrlPath(): string {
   return window.location.pathname.replace(/\/$/, "");
@@ -409,12 +412,7 @@ export function buildJobExtractionRules(
 }
 
 export function clearJobHoverState(): void {
-  lastHoveredJobId = null;
-  lastHoveredJobElement = null;
-  lastHoveredWorkFingerprint = null;
-  lastHoveredWorkElement = null;
-  lastHoveredOtherJobFingerprint = null;
-  lastHoveredOtherJobElement = null;
+  hoverState = { kind: null, element: null, key: null };
 }
 
 /** Returns true when the hover event was handled as a job-domain target. */
@@ -424,23 +422,24 @@ export function handleJobHover(
   selectors: JobSelectors,
   requestInsight: (request: InsightRequest) => void,
 ): boolean {
-  if (rule.itemKind === "job") {
-    if (element === lastHoveredJobElement) {
-      return true;
-    }
-    const key = rule.extractKey(element);
-    if (key === null) {
-      return false;
-    }
-    lastHoveredJobElement = element;
-    if (lastHoveredJobId === key) {
-      return true;
-    }
-    lastHoveredJobId = key;
-    lastHoveredWorkFingerprint = null;
-    lastHoveredWorkElement = null;
-    lastHoveredOtherJobFingerprint = null;
-    lastHoveredOtherJobElement = null;
+  const kind = rule.itemKind;
+
+  if (hoverState.element === element && hoverState.kind === kind) {
+    return true;
+  }
+
+  const key = rule.extractKey(element);
+  if (key === null) {
+    return false;
+  }
+
+  if (hoverState.kind === kind && hoverState.key === key) {
+    hoverState.element = element;
+    return true;
+  }
+
+  if (kind === "job") {
+    hoverState = { kind, element, key };
     requestInsight({
       type: MessageType.JOB_INSIGHT_REQUESTED,
       id: key,
@@ -448,27 +447,12 @@ export function handleJobHover(
     return true;
   }
 
-  if (rule.itemKind === "other_job_item") {
-    if (element === lastHoveredOtherJobElement) {
-      return true;
-    }
-    const key = rule.extractKey(element);
-    if (key === null) {
-      return false;
-    }
+  if (kind === "other_job_item") {
     const ids = extractOtherJobItemIds(element, selectors);
     if (!ids) {
       return false;
     }
-    lastHoveredOtherJobElement = element;
-    if (lastHoveredOtherJobFingerprint === key) {
-      return true;
-    }
-    lastHoveredOtherJobFingerprint = key;
-    lastHoveredJobId = null;
-    lastHoveredJobElement = null;
-    lastHoveredWorkFingerprint = null;
-    lastHoveredWorkElement = null;
+    hoverState = { kind, element, key };
     requestInsight({
       type: MessageType.JOB_INSIGHT_REQUESTED,
       id: ids.dstJobId,
@@ -476,26 +460,12 @@ export function handleJobHover(
     return true;
   }
 
-  if (rule.itemKind === "work_history") {
-    if (element === lastHoveredWorkElement) {
-      return true;
-    }
-    const key = rule.extractKey(element);
-    if (key === null) {
-      return false;
-    }
-    lastHoveredWorkElement = element;
-    if (lastHoveredWorkFingerprint !== key) {
-      lastHoveredWorkFingerprint = key;
-      lastHoveredJobId = null;
-      lastHoveredJobElement = null;
-      lastHoveredOtherJobFingerprint = null;
-      lastHoveredOtherJobElement = null;
-      requestInsight({
-        type: MessageType.WORK_HISTORY_ITEM_INSIGHT_REQUESTED,
-        fingerprint: key,
-      });
-    }
+  if (kind === "work_history") {
+    hoverState = { kind, element, key };
+    requestInsight({
+      type: MessageType.WORK_HISTORY_ITEM_INSIGHT_REQUESTED,
+      fingerprint: key,
+    });
     return true;
   }
 

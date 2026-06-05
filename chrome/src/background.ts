@@ -1,5 +1,8 @@
 import { updateConfig } from "./config-updater";
-import { JsonRpcClient } from "./json-rpc-client";
+import {
+  JsonRpcClient,
+  isRetryableInsightRpcError,
+} from "./json-rpc-client";
 import {
   MessageType,
   isContentMessage,
@@ -7,11 +10,9 @@ import {
   type Insight,
   type InsightRequestMessage,
   type JobDiscoveredMessage,
-  type JobInsightRequestedMessage,
   type Message,
   type OtherJobItemDiscoveredMessage,
   type WorkHistoryItemDiscoveredMessage,
-  type WorkHistoryItemInsightRequestedMessage,
 } from "./message";
 import { getBackendUrl } from "./storage";
 
@@ -100,10 +101,8 @@ async function handleContentMessage(
       await handleOtherJobItemDiscovered(msg);
       break;
     case MessageType.JOB_INSIGHT_REQUESTED:
-      await handleJobInsightRequested(msg, tabId);
-      break;
     case MessageType.WORK_HISTORY_ITEM_INSIGHT_REQUESTED:
-      await handleWorkHistoryItemInsightRequested(msg, tabId);
+      await handleInsightRequested(msg, tabId);
       break;
     default:
       break;
@@ -173,27 +172,45 @@ async function handleOtherJobItemDiscovered(
   }
 }
 
-async function handleJobInsightRequested(
-  msg: JobInsightRequestedMessage,
-  tabId: number | undefined,
-): Promise<void> {
+async function fetchInsight(
+  source: InsightRequestMessage,
+): Promise<Insight> {
   const rpcClient = await rpcClientReady;
-  const insight = await rpcClient.request<Insight>("job.get_job_insight", {
-    id: msg.id,
-  });
-  deliverInsight(tabId, msg, insight ?? {});
+
+  for (;;) {
+    try {
+      if (source.type === MessageType.JOB_INSIGHT_REQUESTED) {
+        return (
+          (await rpcClient.request<Insight>("job.get_job_insight", {
+            id: source.id,
+          })) ?? {}
+        );
+      }
+
+      return (
+        (await rpcClient.request<Insight>("job.get_work_history_item_insight", {
+          fingerprint: source.fingerprint,
+        })) ?? {}
+      );
+    } catch (error) {
+      if (!isRetryableInsightRpcError(error)) {
+        throw error;
+      }
+      console.info("insight request retrying after rate limit or disconnect");
+    }
+  }
 }
 
-async function handleWorkHistoryItemInsightRequested(
-  msg: WorkHistoryItemInsightRequestedMessage,
+async function handleInsightRequested(
+  source: InsightRequestMessage,
   tabId: number | undefined,
 ): Promise<void> {
-  const rpcClient = await rpcClientReady;
-  const insight = await rpcClient.request<Insight>(
-    "job.get_work_history_item_insight",
-    { fingerprint: msg.fingerprint },
-  );
-  deliverInsight(tabId, msg, insight ?? {});
+  try {
+    const insight = await fetchInsight(source);
+    deliverInsight(tabId, source, insight);
+  } catch (error) {
+    console.error("failed to fetch insight", source, error);
+  }
 }
 
 function deliverInsight(

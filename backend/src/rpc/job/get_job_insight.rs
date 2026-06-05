@@ -49,7 +49,7 @@ pub(super) async fn build_job_insight(
     let scorer_worker_id = db::get_setting::<String>(&state.pool, SCORER_WORKER_ID_SETTING)
         .await
         .map_err(error::database_error)?
-        .map(|id| normalize_worker_id(&id))
+        .map(|id| worker::normalize_worker_id(&id))
         .unwrap_or_default();
 
     let source = db::get_job_insight_source(&state.pool, job_id, &scorer_worker_id)
@@ -133,11 +133,6 @@ async fn compute_job_uniqueness(state: &RpcState, job_id: &str) -> RpcResult<Opt
     )
     .await
     .map_err(error::database_error)
-}
-
-/// Bare worker id for `features.worker_id` (strips a mistaken `worker.` prefix from settings).
-fn normalize_worker_id(id: &str) -> String {
-    id.strip_prefix("worker.").unwrap_or(id).to_string()
 }
 
 fn build_bids(observation: Option<&Value>, observed_at: Option<jiff::Timestamp>) -> Option<Bids> {

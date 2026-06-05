@@ -105,6 +105,12 @@ async fn accept_loop(listener: TcpListener, state: ServerState, stop_handle: Sto
     }
 }
 
+fn acquire_connection(state: &ServerState) -> Option<ConnectionState> {
+    let id = state.conn_id.fetch_add(1, Ordering::Relaxed);
+    let permit = state.conn_guard.try_acquire()?;
+    Some(ConnectionState::new(state.stop_handle.clone(), id, permit))
+}
+
 async fn handle_request(
     req: HttpRequest<HttpBody>,
     remote_addr: SocketAddr,
@@ -124,13 +130,11 @@ async fn handle_request(
         }
     });
 
-    if ws::is_upgrade_request(&req) {
-        let id = state.conn_id.fetch_add(1, Ordering::Relaxed);
-        let Some(permit) = state.conn_guard.try_acquire() else {
-            return Ok(http::response::too_many_requests());
-        };
-        let conn = ConnectionState::new(state.stop_handle.clone(), id, permit);
+    let Some(conn) = acquire_connection(state) else {
+        return Ok(http::response::too_many_requests());
+    };
 
+    if ws::is_upgrade_request(&req) {
         return match ws::connect(
             req,
             state.server_cfg.clone(),
@@ -153,11 +157,6 @@ async fn handle_request(
         };
     }
 
-    let id = state.conn_id.fetch_add(1, Ordering::Relaxed);
-    let Some(permit) = state.conn_guard.try_acquire() else {
-        return Ok(http::response::too_many_requests());
-    };
-    let conn = ConnectionState::new(state.stop_handle.clone(), id, permit);
     Ok(http::call_with_service_builder(
         req,
         state.server_cfg.clone(),

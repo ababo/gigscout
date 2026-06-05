@@ -1,3 +1,25 @@
+export const RATE_LIMIT_ERROR_CODE = -32099;
+
+export class JsonRpcRequestError extends Error {
+  readonly code: number;
+
+  constructor(code: number, message: string) {
+    super(message);
+    this.name = "JsonRpcRequestError";
+    this.code = code;
+  }
+}
+
+export function isRetryableInsightRpcError(error: unknown): boolean {
+  if (error instanceof JsonRpcRequestError) {
+    return error.code === RATE_LIMIT_ERROR_CODE;
+  }
+  if (error instanceof Error) {
+    return error.message === "JSON-RPC connection closed";
+  }
+  return false;
+}
+
 type JsonRpcResponse = {
   jsonrpc: "2.0";
   id: number;
@@ -182,7 +204,7 @@ export class JsonRpcClient {
       const message = detail
         ? `${response.error.message}: ${detail}`
         : response.error.message;
-      pending.reject(new Error(message));
+      pending.reject(new JsonRpcRequestError(response.error.code, message));
       return;
     }
 

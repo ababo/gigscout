@@ -52,7 +52,6 @@ type SectionDef = {
 
 type PanelDefinition = {
   loadingHint: string;
-  unavailableHint: string;
   emptyHint: string;
   sections: SectionDef[];
 };
@@ -562,16 +561,6 @@ export function showPanelLoading(): void {
   ensurePanelHost();
   if (contentEl) {
     renderPanelHint(contentEl, panelDefinition.loadingHint);
-    if (isPanelShown()) {
-      applyPanelPosition(currentPanelPosition());
-    }
-  }
-}
-
-export function showPanelUnavailable(): void {
-  ensurePanelHost();
-  if (contentEl) {
-    renderPanelHint(contentEl, panelDefinition.unavailableHint);
     if (isPanelShown()) {
       applyPanelPosition(currentPanelPosition());
     }
