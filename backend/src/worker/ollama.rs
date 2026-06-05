@@ -5,7 +5,7 @@ use log::{error, info};
 use pgvector::HalfVector;
 use serde_json::Value;
 use sqlx::PgPool;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[derive(Clone, Copy)]
 enum Mode {
@@ -17,7 +17,14 @@ impl Mode {
     fn path(self) -> &'static str {
         match self {
             Mode::Generate => "/api/generate",
-            Mode::Embed => "/api/embeddings",
+            Mode::Embed => "/api/embed",
+        }
+    }
+
+    fn prompt_field(self) -> &'static str {
+        match self {
+            Mode::Generate => "prompt",
+            Mode::Embed => "input",
         }
     }
 }
@@ -59,7 +66,6 @@ async fn tick(
     config: &OllamaConfig,
     table: &str,
 ) -> Result<bool, WorkerError> {
-    let started = Instant::now();
     let Some(target) = db::next_unfeatured_target(pool, table, worker_id).await? else {
         return Ok(false);
     };
@@ -86,7 +92,7 @@ async fn tick(
     let object = request_body
         .as_object_mut()
         .ok_or(WorkerError::RequestNotObject)?;
-    object.insert("prompt".to_string(), Value::String(prompt));
+    object.insert(mode.prompt_field().to_string(), Value::String(prompt));
 
     let mut request = client.post(&endpoint).json(&request_body);
     if let Some(token) = &config.auth_bearer {
@@ -122,19 +128,32 @@ async fn tick(
     };
 
     db::insert_feature(pool, &feature).await?;
+    let ollama_took = ollama_duration(&payload)
+        .map(|duration| format!("{duration:?}"))
+        .unwrap_or_else(|| "unknown".to_string());
     info!(
-        "worker \"{worker_id}\": added feature column \"{column}\" for target_id \"{}\" took {:?}",
+        "worker \"{worker_id}\": added feature column \"{column}\" for target_id \"{}\" ollama_took {ollama_took}",
         feature.target_id,
-        started.elapsed(),
     );
 
     Ok(true)
 }
 
+fn ollama_duration(payload: &Value) -> Option<Duration> {
+    let value = payload.get("total_duration")?;
+    let nanos = value
+        .as_u64()
+        .or_else(|| value.as_i64().and_then(|n| u64::try_from(n).ok()))?;
+    Some(Duration::from_nanos(nanos))
+}
+
 fn extract_embedding(payload: &Value) -> Result<Vec<f32>, WorkerError> {
     let array = payload
-        .get("embedding")
+        .get("embeddings")
         .and_then(Value::as_array)
+        .and_then(|embeddings| embeddings.first())
+        .and_then(Value::as_array)
+        .or_else(|| payload.get("embedding").and_then(Value::as_array))
         .ok_or(WorkerError::MissingEmbeddingField)?;
 
     let mut embedding = Vec::with_capacity(array.len());
