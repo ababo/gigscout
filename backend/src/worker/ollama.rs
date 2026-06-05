@@ -5,7 +5,7 @@ use log::{error, info};
 use pgvector::HalfVector;
 use serde_json::Value;
 use sqlx::PgPool;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy)]
 enum Mode {
@@ -46,6 +46,7 @@ async fn tick(
     config: &OllamaConfig,
     table: &str,
 ) -> Result<bool, WorkerError> {
+    let started = Instant::now();
     let Some(target) = db::next_unfeatured_target(pool, table, worker_id).await? else {
         return Ok(false);
     };
@@ -109,8 +110,9 @@ async fn tick(
 
     db::insert_feature(pool, &feature).await?;
     info!(
-        "worker \"{worker_id}\": added feature column \"{column}\" for target_id \"{}\"",
-        feature.target_id
+        "worker \"{worker_id}\": added feature column \"{column}\" for target_id \"{}\" took {:?}",
+        feature.target_id,
+        started.elapsed(),
     );
 
     Ok(true)
