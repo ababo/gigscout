@@ -3,7 +3,7 @@ use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Instant;
 
-const RATE_PER_SEC: f64 = 3.0;
+const RATE_PER_SEC: f64 = 1.0;
 const BURST: f64 = 50.0;
 
 #[derive(Debug)]
