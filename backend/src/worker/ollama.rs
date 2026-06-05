@@ -22,14 +22,27 @@ impl Mode {
     }
 }
 
-pub async fn run(pool: PgPool, worker_id: String, config: OllamaConfig) {
+pub async fn run(pool: PgPool, worker_id: String) {
     let client = reqwest::Client::new();
-    let table = config.target.table();
-    let interval = Duration::from_millis(config.poll_interval_ms.max(0) as u64);
+    let mut interval = Duration::ZERO;
 
-    info!("worker \"{worker_id}\": started (target table \"{table}\")");
+    info!("worker \"{worker_id}\": started");
 
     loop {
+        let config = match super::load_ollama_config(&pool, &worker_id).await {
+            Ok(config) => {
+                interval = Duration::from_millis(config.poll_interval_ms.max(0) as u64);
+                config
+            }
+            Err(err) => {
+                error!("worker \"{worker_id}\": config reload failed: {err}");
+                tokio::time::sleep(interval).await;
+                continue;
+            }
+        };
+
+        let table = config.target.table();
+
         match tick(&pool, &client, &worker_id, &config, table).await {
             Ok(true) => continue,
             Ok(false) => {}
