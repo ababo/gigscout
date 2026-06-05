@@ -199,13 +199,17 @@ function resolveInsightAtPoint(clientX: number, clientY: number): boolean {
 
   const hit = panel.hitTestPageTarget(clientX, clientY);
   if (!hit) {
-    clearHoverState();
+    if (!ctrlHeld) {
+      clearHoverState();
+    }
     return false;
   }
 
   const result = findWinningRule(hit);
   if (!result) {
-    clearHoverState();
+    if (!ctrlHeld) {
+      clearHoverState();
+    }
     return false;
   }
 
@@ -216,7 +220,9 @@ function resolveInsightAtPoint(clientX: number, clientY: number): boolean {
     requestInsight,
   );
   if (!handled) {
-    clearHoverState();
+    if (!ctrlHeld) {
+      clearHoverState();
+    }
     return false;
   }
 
@@ -224,14 +230,8 @@ function resolveInsightAtPoint(clientX: number, clientY: number): boolean {
 }
 
 function syncPanelVisibility(resolved: boolean): void {
-  if (resolved) {
-    if (!panel.isPanelShown()) {
-      void panel.showPanel();
-    }
-    return;
-  }
-  if (ctrlHeld) {
-    panel.tryHidePanel();
+  if (resolved && !panel.isPanelShown()) {
+    void panel.showPanel();
   }
 }
 

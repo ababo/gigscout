@@ -621,7 +621,6 @@ export async function handlePanelDragEnd(): Promise<void> {
   }
   panelDrag = undefined;
   await savePanelPosition(currentPanelPosition());
-  tryHidePanel();
 }
 
 export function handleDocumentContextMenu(event: MouseEvent): void {
