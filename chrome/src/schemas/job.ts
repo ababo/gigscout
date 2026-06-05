@@ -217,6 +217,14 @@ export type JobClientDetails = {
    */
   paidHours?: number;
   /**
+   * @selector [data-qa="client-company-profile-industry"]
+   */
+  companyIndustry?: string;
+  /**
+   * @selector [data-qa="client-company-profile-size"]
+   */
+  companySize?: string;
+  /**
    * @selector [data-qa=client-contract-date], [data-test=about-client-member-since]
    * @transform replace(/^Member since\s*(.*)$/, "$1")
    */
