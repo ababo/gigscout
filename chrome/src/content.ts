@@ -19,7 +19,7 @@ import type {
 } from "./message";
 import * as panel from "./panel";
 import { getConfigData } from "./storage";
-import type { JsonObjectSchema } from "./data-extractor";
+import { compileValidator, type JsonObjectSchema } from "./data-extractor";
 
 console.info("starting gigscout content script");
 
@@ -329,12 +329,21 @@ async function init(): Promise<void> {
 
   jobSelectors = rawSelectors as JobSelectors;
 
+  const jobSchema = rawJobSchema as JsonObjectSchema;
+  const jobActivitySchema = rawJobActivitySchema as JsonObjectSchema;
+  const workHistorySchema = rawWorkHistorySchema as JsonObjectSchema;
+
   EXTRACTION_RULES = buildJobExtractionRules({
     selectors: jobSelectors,
     schemas: {
-      job: rawJobSchema as JsonObjectSchema,
-      jobActivity: rawJobActivitySchema as JsonObjectSchema,
-      workHistory: rawWorkHistorySchema as JsonObjectSchema,
+      job: jobSchema,
+      jobActivity: jobActivitySchema,
+      workHistory: workHistorySchema,
+    },
+    validators: {
+      job: compileValidator(jobSchema),
+      jobActivity: compileValidator(jobActivitySchema),
+      workHistory: compileValidator(workHistorySchema),
     },
     getElementState: (key) => elements.get(key),
     send: sendMessageToBackground,

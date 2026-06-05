@@ -1,12 +1,10 @@
 import {
   DataExtractionError,
   extractAndValidate,
-  jobActivityObservationValidator,
-  jobDataValidator,
   logExtractedValidationFailure,
-  workHistoryItemDataValidator,
+  type JsonObjectSchema,
+  type SchemaValidator,
 } from "./data-extractor";
-import type { JsonObjectSchema } from "./data-extractor";
 import { hashToDecimalString, stableStringify } from "./hash";
 import { MessageType } from "./message";
 import type {
@@ -48,6 +46,12 @@ export type JobSchemas = {
   workHistory: JsonObjectSchema;
 };
 
+export type JobSchemaValidators = {
+  job: SchemaValidator;
+  jobActivity: SchemaValidator;
+  workHistory: SchemaValidator;
+};
+
 export type JobExtractionRule = {
   selector: string;
   itemKind: "job" | "work_history" | "other_job_item";
@@ -62,6 +66,7 @@ type ElementState = {
 export type JobDiscoveryContext = {
   selectors: JobSelectors;
   schemas: JobSchemas;
+  validators: JobSchemaValidators;
   getElementState: (key: string) => ElementState | undefined;
   send: (msg: Message, dedupe?: boolean) => void;
 };
@@ -251,7 +256,7 @@ function otherJobItemFingerprint(
 }
 
 function createJobSend(ctx: JobDiscoveryContext) {
-  const { selectors, schemas, getElementState, send } = ctx;
+  const { selectors, schemas, validators, getElementState, send } = ctx;
   return (key: string) => {
     const state = getElementState(key);
     if (!state) {
@@ -266,13 +271,13 @@ function createJobSend(ctx: JobDiscoveryContext) {
       const observedData = extractAndValidate(
         state.element,
         schemas.job,
-        jobDataValidator,
+        validators.job,
       ) as JobData;
 
       const activityObservation = extractAndValidate(
         state.element,
         schemas.jobActivity,
-        jobActivityObservationValidator,
+        validators.jobActivity,
       ) as JobActivityObservation;
 
       send(
@@ -300,7 +305,7 @@ function createJobSend(ctx: JobDiscoveryContext) {
 }
 
 function createWorkHistorySend(ctx: JobDiscoveryContext) {
-  const { selectors, schemas, getElementState, send } = ctx;
+  const { selectors, schemas, validators, getElementState, send } = ctx;
   return (key: string) => {
     const state = getElementState(key);
     if (!state) {
@@ -316,7 +321,7 @@ function createWorkHistorySend(ctx: JobDiscoveryContext) {
       const data = extractAndValidate(
         state.element,
         schemas.workHistory,
-        workHistoryItemDataValidator,
+        validators.workHistory,
       ) as WorkHistoryItemData;
 
       send(

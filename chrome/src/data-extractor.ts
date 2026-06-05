@@ -1,8 +1,4 @@
-import {
-  validateJobActivityObservation,
-  validateJobData,
-  validateWorkHistoryItemData,
-} from "../generated/validators";
+import { Validator, type OutputUnit } from "@cfworker/json-schema";
 
 export type ValidationError = {
   instancePath: string;
@@ -87,25 +83,29 @@ export function logExtractedValidationFailure(
   );
 }
 
-function toSchemaValidator(validate: {
-  (data: unknown): boolean;
-  errors?: ValidationError[] | null;
-}): SchemaValidator {
+function mapValidationError(error: OutputUnit): ValidationError {
   return {
-    validate: (data) => Boolean(validate(data)),
-    errors: () => validate.errors ?? null,
+    instancePath: error.instanceLocation,
+    schemaPath: error.keywordLocation,
+    keyword: error.keyword,
+    message: error.error,
   };
 }
 
-export const jobDataValidator = toSchemaValidator(validateJobData);
+export function compileValidator(schema: JsonObjectSchema): SchemaValidator {
+  const cleaned = stripSchemaForValidation(schema) as object;
+  const validator = new Validator(cleaned, "7", false);
+  let lastErrors: ValidationError[] | null = null;
 
-export const jobActivityObservationValidator = toSchemaValidator(
-  validateJobActivityObservation,
-);
-
-export const workHistoryItemDataValidator = toSchemaValidator(
-  validateWorkHistoryItemData,
-);
+  return {
+    validate: (data) => {
+      const result = validator.validate(data);
+      lastErrors = result.errors.map(mapValidationError);
+      return result.valid;
+    },
+    errors: () => lastErrors,
+  };
+}
 
 export type ParseKind = "currency" | "percentage";
 

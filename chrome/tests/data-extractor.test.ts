@@ -1,47 +1,11 @@
-import Ajv from "ajv";
-import standaloneCode from "ajv/dist/standalone/index.js";
 import { describe, expect, it } from "vitest";
 import {
   DataExtractionError,
+  compileValidator,
   extractAndValidate,
   extractData,
-  stripSchemaForValidation,
   type JsonObjectSchema,
-  type SchemaValidator,
 } from "../src/data-extractor";
-
-function compileTestValidator(schema: JsonObjectSchema): SchemaValidator {
-  const ajv = new Ajv({
-    allErrors: true,
-    strict: false,
-    code: { source: true, esm: true },
-  });
-  const validate = ajv.compile(
-    stripSchemaForValidation(schema) as object,
-  );
-  let moduleCode = standaloneCode(ajv, validate);
-  moduleCode = moduleCode
-    .replace(/export const \w+ = /g, "")
-    .replace(/export default \w+;/g, "");
-  const fnId = moduleCode.match(/function (validate\d+)/)?.[1];
-
-  if (!fnId) {
-    throw new Error("Failed to compile test validator");
-  }
-
-  type StandaloneValidate = ((data: unknown) => boolean) & {
-    errors?: ReturnType<SchemaValidator["errors"]>;
-  };
-
-  const fn = new Function(
-    `${moduleCode}; return ${fnId};`,
-  )() as StandaloneValidate;
-
-  return {
-    validate: (data) => Boolean(fn(data)),
-    errors: () => fn.errors ?? null,
-  };
-}
 
 function html(markup: string): HTMLElement {
   const container = document.createElement("div");
@@ -893,7 +857,7 @@ describe("extractAndValidate", () => {
     };
 
     expect(
-      extractAndValidate(root, schema, compileTestValidator(schema)),
+      extractAndValidate(root, schema, compileValidator(schema)),
     ).toEqual({ title: "Title" });
   });
 
@@ -909,7 +873,7 @@ describe("extractAndValidate", () => {
     };
 
     expect(() =>
-      extractAndValidate(root, schema, compileTestValidator(schema)),
+      extractAndValidate(root, schema, compileValidator(schema)),
     ).toThrow(DataExtractionError);
   });
 
@@ -925,7 +889,7 @@ describe("extractAndValidate", () => {
     };
 
     expect(() =>
-      extractAndValidate(root, schema, compileTestValidator(schema)),
+      extractAndValidate(root, schema, compileValidator(schema)),
     ).toThrow(DataExtractionError);
   });
 });
