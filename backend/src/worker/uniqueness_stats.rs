@@ -49,14 +49,10 @@ async fn refresh_if_due(
     let neighbor_count = uniqueness_neighbor_count(pool).await?;
 
     let started = Instant::now();
-    let Some((p1, p99)) = compute_percentiles(
-        pool,
-        &embedder_worker_id,
-        embedding_column,
-        neighbor_count,
-    )
-    .await
-    .map_err(WorkerError::Database)?
+    let Some((p1, p99)) =
+        compute_percentiles(pool, &embedder_worker_id, embedding_column, neighbor_count)
+            .await
+            .map_err(WorkerError::Database)?
     else {
         warn!(
             "worker \"{worker_name}\": uniqueness stats skipped embedder_worker_id={embedder_worker_id} reason=empty_corpus took {:?}",

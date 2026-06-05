@@ -208,15 +208,24 @@ mod tests {
 
     #[test]
     fn posted_at_last_week() {
-        assert_eq!(parse_posted_at_age_secs("last week"), Some(7 * 24 * 60 * 60));
+        assert_eq!(
+            parse_posted_at_age_secs("last week"),
+            Some(7 * 24 * 60 * 60)
+        );
     }
 
     #[test]
     fn posted_at_phrases() {
         assert_eq!(parse_posted_at_age_secs("just now"), Some(0));
         assert_eq!(parse_posted_at_age_secs("yesterday"), Some(24 * 60 * 60));
-        assert_eq!(parse_posted_at_age_secs("5 days ago"), Some(5 * 24 * 60 * 60));
-        assert_eq!(parse_posted_at_age_secs("last month"), Some(30 * 24 * 60 * 60));
+        assert_eq!(
+            parse_posted_at_age_secs("5 days ago"),
+            Some(5 * 24 * 60 * 60)
+        );
+        assert_eq!(
+            parse_posted_at_age_secs("last month"),
+            Some(30 * 24 * 60 * 60)
+        );
     }
 
     #[test]

@@ -1,12 +1,11 @@
 mod db;
 mod rpc;
+mod server;
 mod types;
 mod worker;
 
 pub use types::Fingerprint;
 
-use jsonrpsee::server::ServerBuilder;
-use log::info;
 use sqlx::postgres::PgPoolOptions;
 use std::env;
 use std::net::SocketAddr;
@@ -30,16 +29,5 @@ async fn main() {
     worker::spawn_all(pool.clone()).await;
 
     let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
-    let server = ServerBuilder::default()
-        .build(addr)
-        .await
-        .expect("failed to build JSON-RPC server");
-
-    let local_addr = server
-        .local_addr()
-        .expect("failed to read JSON-RPC server address");
-
-    info!("JSON-RPC HTTP and WS listening on {local_addr}");
-    let handle = server.start(rpc::module(pool));
-    handle.stopped().await;
+    server::run(addr, pool).await;
 }

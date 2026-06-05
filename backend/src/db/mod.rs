@@ -12,7 +12,7 @@ pub use jobs::{Job, get_job_insight_source, get_or_insert_job};
 pub use other_job_items::add_other_job_relation;
 pub use settings::get_setting;
 pub use uniqueness::{
-    UnknownEmbeddingColumnError, UniquenessNeighborCountError, UNIQUENESS_NEIGHBOR_COUNT_SETTING,
+    UNIQUENESS_NEIGHBOR_COUNT_SETTING, UniquenessNeighborCountError, UnknownEmbeddingColumnError,
     compute_percentiles, compute_uniqueness, embedding_column, get_uniqueness_stats,
     uniqueness_neighbor_count, upsert_uniqueness_stats,
 };

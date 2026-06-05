@@ -1,0 +1,38 @@
+---
+description: Run clippy and tests before reporting a task finished
+alwaysApply: true
+---
+
+# Verify before done
+
+Before telling the user a coding task is finished, run the relevant checks for what you changed. Fix failures before wrapping up.
+
+## Backend (Rust)
+
+After any edit under `backend/`:
+
+```bash
+cargo clippy --manifest-path backend/Cargo.toml
+cargo test --manifest-path backend/Cargo.toml
+```
+
+`cargo fmt` is covered by the rust-fmt rule; run it as well when Rust files changed.
+
+Clippy must pass with no warnings you introduced. All tests must pass.
+
+## Chrome extension
+
+After any edit under `chrome/`:
+
+```bash
+cd chrome && npm test
+```
+
+Run tests when TypeScript or extension logic changed.
+
+## When to skip
+
+- Question-only or review-only turns with no code changes.
+- User explicitly asked not to run checks.
+
+If a check cannot run (missing toolchain, env, network), say what failed to run and what you verified instead.

@@ -1,7 +1,7 @@
 mod ollama;
 mod uniqueness_stats;
 
-use crate::db::{self, UnknownEmbeddingColumnError, UniquenessNeighborCountError, get_setting};
+use crate::db::{self, UniquenessNeighborCountError, UnknownEmbeddingColumnError, get_setting};
 use log::{error, info};
 use serde::Deserialize;
 use sqlx::PgPool;

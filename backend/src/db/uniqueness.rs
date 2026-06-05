@@ -21,9 +21,7 @@ pub fn clamp_uniqueness_neighbor_count(count: u32) -> u32 {
     count.clamp(1, MAX_UNIQUENESS_NEIGHBOR_COUNT)
 }
 
-pub async fn uniqueness_neighbor_count(
-    pool: &PgPool,
-) -> Result<u32, UniquenessNeighborCountError> {
+pub async fn uniqueness_neighbor_count(pool: &PgPool) -> Result<u32, UniquenessNeighborCountError> {
     let Some(count) = get_setting::<u32>(pool, UNIQUENESS_NEIGHBOR_COUNT_SETTING).await? else {
         return Err(UniquenessNeighborCountError::Missing);
     };

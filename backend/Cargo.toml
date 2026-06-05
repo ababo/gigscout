@@ -8,6 +8,11 @@ env_logger = "0.11.8"
 jiff = { version = "0.2.24", default-features = false, features = ["serde", "std"] }
 jiff-sqlx = { version = "0.1.1", default-features = false, features = ["postgres"] }
 jsonrpsee = { version = "0.26.0", features = ["macros", "server"], default-features = false }
+http = "1.4.0"
+hyper = "1.9.0"
+dashmap = "6.1.0"
+futures-util = "0.3.31"
+tower = "0.5.2"
 log = "0.4.28"
 minijinja = "2.20.0"
 pgvector = { version = "0.4.2", default-features = false, features = ["sqlx", "halfvec"] }
