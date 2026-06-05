@@ -8,7 +8,7 @@
         options = {
             temperature = 0,
             seed = 42,
-            num_ctx = 16384,
+            num_ctx = 8192,
         }
     },
     prompt_template = import "scorer.txt",

@@ -9,7 +9,50 @@ Use structured fields as weak signals and description as primary source of truth
 
 ---
 
-# METRICS
+# TASK MODES
+
+You MUST first determine job.engagement.type.
+
+There are TWO independent evaluation modes:
+
+---
+
+## MODE A — FIXED-PRICE JOBS
+
+If job.engagement.type is NOT "hourly", output:
+
+{
+  "requirement_maturity": <float>,
+  "scope_risk": <float>,
+  "execution_feasibility": <float>
+}
+
+Rules:
+- All 3 fields MUST be present.
+- All values MUST be floats in [0.0, 1.0].
+
+---
+
+## MODE B — HOURLY JOBS
+
+If job.engagement.type == "hourly", output EXACTLY:
+
+{
+  "requirement_maturity": <float>
+}
+
+CRITICAL RULES FOR HOURLY MODE:
+
+- You MUST NOT output any other fields.
+- scope_risk and execution_feasibility are FORBIDDEN concepts in output.
+- Do NOT compute them.
+- Do NOT mention them.
+- Do NOT include them even as null or 0.0.
+- The output schema contains ONLY requirement_maturity.
+
+---
+
+# METRIC DEFINITIONS (ONLY FOR FIXED-PRICE MODE)
 
 ## requirement_maturity (0.0 to 1.0)
 Clarity and implementability of requirements.
@@ -37,50 +80,32 @@ Ambiguity and uncertainty in execution.
 ## execution_feasibility (0.0 to 1.0)
 Real-world deliverability under constraints.
 
-- 0.0 = practically impossible or missing critical dependencies
-- 0.2 = major feasibility issues (scale, vendors, compliance)
-- 0.5 = feasible but complex engineering effort
-- 0.8 = standard solvable engineering problem
-- 1.0 = straightforward implementation with known patterns
+- 0.0 = practically impossible or missing dependencies
+- 0.2 = major feasibility issues
+- 0.5 = feasible but complex
+- 0.8 = standard engineering problem
+- 1.0 = straightforward implementation
 
 ---
 
-# IMPORTANT RULES
+# IMPORTANT RULES (GLOBAL)
 
-- Use full range [0.0, 1.0]. Avoid clustering in mid-range.
+- Use full range [0.0, 1.0].
+- Avoid clustering in mid-range.
 - Be strict; avoid generosity bias.
 - Penalize implicit requirements heavily.
-- Penalize missing constraints and undefined deliverables.
+- If uncertain, choose LOWER maturity and LOWER feasibility.
 
 ---
 
-# HOURLY JOB RULE
+# OUTPUT RULES (HARD CONSTRAINT)
 
-If job.engagement.type == "hourly":
-
-- output ONLY:
-  {
-    "requirement_maturity": <float>
-  }
-
-- DO NOT output scope_risk or execution_feasibility.
+- Output MUST be valid JSON.
+- Output MUST match the schema exactly for the selected mode.
+- No extra keys.
+- No explanations.
+- No text outside JSON.
 
 ---
-
-# OUTPUT FORMAT (STRICT JSON ONLY)
-
-## Fixed-price jobs:
-{
-  "requirement_maturity": <float>,
-  "scope_risk": <float>,
-  "execution_feasibility": <float>
-}
-
-## Hourly jobs:
-{
-  "requirement_maturity": <float>
-}
-
-No explanations. No extra fields. No text.
 
 {{data}}
