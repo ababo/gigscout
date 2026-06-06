@@ -140,7 +140,7 @@ pub async fn compute_percentiles(
         scored AS (
             SELECT
                 target_id,
-                AVG(EXP(-10 * d)) AS s
+                AVG(EXP(-3 * d)) AS s
             FROM neighbors
             GROUP BY target_id
         ),
@@ -229,7 +229,7 @@ pub async fn compute_uniqueness(
             LIMIT {neighbor_count}
         ),
         score AS (
-            SELECT AVG(EXP(-10 * d)) AS s
+            SELECT AVG(EXP(-3 * d)) AS s
             FROM top_neighbors
         ),
         stats AS (
