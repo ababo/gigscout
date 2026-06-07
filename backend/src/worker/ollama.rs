@@ -111,7 +111,16 @@ async fn tick(
                 .get("response")
                 .and_then(Value::as_str)
                 .ok_or(WorkerError::MissingResponseField)?;
-            FeatureValue::Data(serde_json::from_str(text)?)
+            let data = match serde_json::from_str(text) {
+                Ok(data) => data,
+                Err(err) => {
+                    error!(
+                        "worker \"{worker_id}\": failed to parse generate response as JSON for target_id \"{target_id}\": {err}; response={text:?}"
+                    );
+                    return Err(WorkerError::Json(err));
+                }
+            };
+            FeatureValue::Data(data)
         }
     };
 

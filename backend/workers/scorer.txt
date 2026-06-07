@@ -6,6 +6,7 @@ Use `job.description` as the primary source of truth; treat other structured fie
 
 Evaluate the provided data and return a single JSON object matching the exact structure below.
 - Output MUST be perfectly valid JSON.
+- Do not use trailing commas.
 - NO extra keys, NO explanations, and NO text outside the JSON block.
 - All values MUST be floats in the range [0.0, 1.0].
 
