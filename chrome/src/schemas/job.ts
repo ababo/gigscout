@@ -154,7 +154,7 @@ export type JobClientDetails = {
   /**
    * @minimum 0
    * @selector .rating > span, [data-test=about-client-rating]
-   * @transform replace(/^.* of (\d+) reviews$/, "$1")
+   * @transform replace(/^.* of (\d+) reviews?$/, "$1")
    */
   reviewCount?: number;
   /**

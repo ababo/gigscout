@@ -193,7 +193,8 @@ describe("extractData", () => {
         rate: {
           type: "number",
           selector: "span",
-          transform: "replace(/^Rate:\\s*/, '')",
+          transform:
+            "replace(/^Rate:\\s*/, '')|replace(/\\/hr$/, '')",
         },
       },
     };
@@ -729,6 +730,50 @@ describe("extractData", () => {
       type: "object",
       properties: {
         count: { type: "integer", selector: ".count" },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({});
+  });
+
+  it("omits number fields when text is not a strict numeric string", () => {
+    const root = html(`<div><span class="rating">5.00 of 1 review</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        reviewCount: {
+          type: "number",
+          selector: ".rating",
+          transform: "replace(/^.* of (\\d+) reviews$/, '$1')",
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({});
+  });
+
+  it("parses review count from singular review text after transform", () => {
+    const root = html(`<div><span class="rating">5.00 of 1 review</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        reviewCount: {
+          type: "number",
+          selector: ".rating",
+          transform: "replace(/^.* of (\\d+) reviews?$/, '$1')",
+        },
+      },
+    };
+
+    expect(extractData(root, schema)).toEqual({ reviewCount: 1 });
+  });
+
+  it("omits currency fields when digits are followed by garbage", () => {
+    const root = html(`<div><span class="amount">$1,234.50 total spent</span></div>`);
+    const schema: JsonObjectSchema = {
+      type: "object",
+      properties: {
+        amount: { type: "number", selector: ".amount", parse: "currency" },
       },
     };
 

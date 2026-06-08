@@ -207,6 +207,18 @@ function getElementText(element: HTMLElement): string {
   return typeof raw === "string" ? raw : "";
 }
 
+const STRICT_NUMERIC_PATTERN = /^-?\d+(?:\.\d+)?$/;
+
+function parseStrictNumericString(value: string): number | undefined {
+  const normalized = trimText(value).replace(/,/g, "");
+  if (!STRICT_NUMERIC_PATTERN.test(normalized)) {
+    return undefined;
+  }
+
+  const parsed = Number.parseFloat(normalized);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 function parseCurrency(text: string): number | undefined {
   let value = trimText(text);
   if (value.length === 0) {
@@ -228,8 +240,8 @@ function parseCurrency(text: string): number | undefined {
     multiplier = 1000;
   }
 
-  const parsed = Number.parseFloat(value);
-  if (!Number.isFinite(parsed)) {
+  const parsed = parseStrictNumericString(value);
+  if (parsed === undefined) {
     return undefined;
   }
 
@@ -248,8 +260,8 @@ function parsePercentage(text: string): number | undefined {
   }
 
   value = value.replace(/,/g, "");
-  const parsed = Number.parseFloat(value);
-  if (!Number.isFinite(parsed)) {
+  const parsed = parseStrictNumericString(value);
+  if (parsed === undefined) {
     return undefined;
   }
 
@@ -279,8 +291,7 @@ function parseNumber(text: string, parseAttr?: string): number | undefined {
     return parsePercentage(text);
   }
 
-  const parsed = Number.parseFloat(trimText(text).replace(/,/g, ""));
-  return Number.isFinite(parsed) ? parsed : undefined;
+  return parseStrictNumericString(text);
 }
 
 function readQuotedString(
