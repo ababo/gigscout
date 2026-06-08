@@ -8,7 +8,8 @@ use futures_util::FutureExt;
 use jsonrpsee::core::middleware::RpcServiceBuilder;
 use jsonrpsee::server::{
     BatchRequestConfig, ConnectionGuard, ConnectionState, HttpBody, HttpRequest, Methods,
-    ServerConfigBuilder, StopHandle, http, serve_with_graceful_shutdown, stop_channel, ws,
+    PingConfig, ServerConfigBuilder, StopHandle, http, serve_with_graceful_shutdown, stop_channel,
+    ws,
 };
 use rate_limit::RateLimitStore;
 use rpc_middleware::SecurityMiddleware;
@@ -17,6 +18,7 @@ use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 
@@ -34,7 +36,11 @@ struct ServerState {
 }
 
 pub async fn run(addr: SocketAddr, pool: PgPool) {
+    let ping_cfg = PingConfig::new()
+        .ping_interval(Duration::from_secs(25))
+        .inactive_limit(Duration::from_secs(40));
     let server_cfg = ServerConfigBuilder::default()
+        .enable_ws_ping(ping_cfg)
         .max_request_body_size(MAX_RPC_REQUEST_BYTES)
         .set_batch_request_config(BatchRequestConfig::Disabled)
         .build();
