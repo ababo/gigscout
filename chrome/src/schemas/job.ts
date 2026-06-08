@@ -114,7 +114,7 @@ export type JobDetails = {
    * @selector .segmentations > li > span:last-child, .segmentations > li > span:last-child
    * @transform replace("One-time project", "one_time") | replace("Ongoing project", "ongoing") | replace("Complex project", "complex")
    */
-  projectType: ProjectType;
+  projectType?: ProjectType;
   /**
    * @selector section:has(.skills-list) > div > div:first-child > div > span, [data-test=expertise-group-mandatory] .ngm-tag-skill
    */
