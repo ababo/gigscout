@@ -2,6 +2,7 @@ use super::{UniquenessStatsConfig, WorkerError};
 use crate::db::{
     compute_percentiles, get_uniqueness_stats, uniqueness_neighbor_count, upsert_uniqueness_stats,
 };
+use crate::error::ErrorChainDisplay;
 use jiff::Timestamp;
 use log::{error, info, warn};
 use sqlx::PgPool;
@@ -16,7 +17,10 @@ pub async fn run(pool: PgPool, worker_name: String, config: UniquenessStatsConfi
         match refresh_if_due(&pool, &worker_name, &config).await {
             Ok(true) => {}
             Ok(false) => {}
-            Err(err) => error!("worker \"{worker_name}\": {err}"),
+            Err(err) => error!(
+                "worker \"{worker_name}\": refresh failed: {}",
+                ErrorChainDisplay(&err)
+            ),
         }
         tokio::time::sleep(UPDATE_INTERVAL).await;
     }

@@ -2,6 +2,7 @@ mod client_ip;
 mod rate_limit;
 mod rpc_middleware;
 
+use crate::error::ErrorChainDisplay;
 use crate::rpc;
 use client_ip::client_ip;
 use futures_util::FutureExt;
@@ -84,7 +85,10 @@ async fn accept_loop(listener: TcpListener, state: ServerState, stop_handle: Sto
                 match res {
                     Ok(pair) => pair,
                     Err(err) => {
-                        log::error!("JSON-RPC accept failed: {err}");
+                        log::error!(
+                            "JSON-RPC accept failed: {}",
+                            ErrorChainDisplay(&err)
+                        );
                         continue;
                     }
                 }
@@ -105,7 +109,10 @@ async fn accept_loop(listener: TcpListener, state: ServerState, stop_handle: Sto
             });
 
             if let Err(err) = serve_with_graceful_shutdown(stream, svc, shutdown.shutdown()).await {
-                log::debug!("JSON-RPC connection ended: {err}");
+                log::debug!(
+                    "JSON-RPC connection ended: {}",
+                    ErrorChainDisplay(err.as_ref())
+                );
             }
         });
     }

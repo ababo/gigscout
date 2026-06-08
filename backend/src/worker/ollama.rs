@@ -1,5 +1,6 @@
-use super::{OllamaConfig, WorkerError};
+use super::{OllamaConfig, WorkerError, ollama_http_err, truncate_for_error_log};
 use crate::db::{self, Feature, FeatureValue};
+use crate::error::ErrorChainDisplay;
 use jiff::Timestamp;
 use log::{error, info};
 use pgvector::HalfVector;
@@ -42,7 +43,10 @@ pub async fn run(pool: PgPool, worker_id: String) {
                 config
             }
             Err(err) => {
-                error!("worker \"{worker_id}\": config reload failed: {err}");
+                error!(
+                    "worker \"{worker_id}\": config reload failed: {}",
+                    ErrorChainDisplay(&err)
+                );
                 tokio::time::sleep(interval).await;
                 continue;
             }
@@ -53,7 +57,10 @@ pub async fn run(pool: PgPool, worker_id: String) {
         match tick(&pool, &client, &worker_id, &config, table).await {
             Ok(true) => continue,
             Ok(false) => {}
-            Err(err) => error!("worker \"{worker_id}\": {err}"),
+            Err(err) => error!(
+                "worker \"{worker_id}\": tick failed: {}",
+                ErrorChainDisplay(&err)
+            ),
         }
         tokio::time::sleep(interval).await;
     }
@@ -99,7 +106,15 @@ async fn tick(
         request = request.bearer_auth(token);
     }
 
-    let payload: Value = request.send().await?.error_for_status()?.json().await?;
+    let payload: Value = request
+        .send()
+        .await
+        .map_err(|err| ollama_http_err(&endpoint, &target_id, err))?
+        .error_for_status()
+        .map_err(|err| ollama_http_err(&endpoint, &target_id, err))?
+        .json()
+        .await
+        .map_err(|err| ollama_http_err(&endpoint, &target_id, err))?;
 
     let value = match mode {
         Mode::Embed => {
@@ -111,15 +126,12 @@ async fn tick(
                 .get("response")
                 .and_then(Value::as_str)
                 .ok_or(WorkerError::MissingResponseField)?;
-            let data = match serde_json::from_str(text) {
-                Ok(data) => data,
-                Err(err) => {
-                    error!(
-                        "worker \"{worker_id}\": failed to parse generate response as JSON for target_id \"{target_id}\": {err}; response={text:?}"
-                    );
-                    return Err(WorkerError::Json(err));
-                }
-            };
+            let data =
+                serde_json::from_str(text).map_err(|source| WorkerError::OllamaJsonParse {
+                    target_id: target_id.clone(),
+                    response: truncate_for_error_log(text, 300),
+                    source,
+                })?;
             FeatureValue::Data(data)
         }
     };

@@ -13,10 +13,20 @@ pub enum WorkerError {
     Database(#[from] sqlx::Error),
     #[error("template error: {0}")]
     Template(#[from] minijinja::Error),
-    #[error("http error: {0}")]
-    Http(#[from] reqwest::Error),
-    #[error("json error: {0}")]
-    Json(#[from] serde_json::Error),
+    #[error("ollama POST {endpoint} target_id={target_id}")]
+    OllamaHttp {
+        endpoint: String,
+        target_id: String,
+        #[source]
+        source: reqwest::Error,
+    },
+    #[error("ollama JSON parse target_id={target_id} response={response}")]
+    OllamaJsonParse {
+        target_id: String,
+        response: String,
+        #[source]
+        source: serde_json::Error,
+    },
     #[error("target row has no \"id\" field")]
     MissingTargetId,
     #[error("ollama response missing string \"response\" field")]
@@ -43,6 +53,25 @@ impl From<UnknownEmbeddingColumnError> for WorkerError {
     fn from(err: UnknownEmbeddingColumnError) -> Self {
         WorkerError::UnknownEmbeddingField(err.0)
     }
+}
+
+pub(crate) fn ollama_http_err(
+    endpoint: &str,
+    target_id: &str,
+    source: reqwest::Error,
+) -> WorkerError {
+    WorkerError::OllamaHttp {
+        endpoint: endpoint.to_string(),
+        target_id: target_id.to_string(),
+        source,
+    }
+}
+
+pub(crate) fn truncate_for_error_log(text: &str, max_len: usize) -> String {
+    if text.len() <= max_len {
+        return text.to_string();
+    }
+    format!("{}… [truncated]", &text[..max_len])
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -136,7 +165,10 @@ pub async fn spawn_all(pool: PgPool) {
             return;
         }
         Err(err) => {
-            error!("failed to read \"worker.list\" setting: {err}");
+            error!(
+                "failed to read \"worker.list\" setting: {}",
+                crate::error::ErrorChainDisplay(&err)
+            );
             return;
         }
     };
@@ -152,7 +184,10 @@ pub async fn spawn_all(pool: PgPool) {
                 continue;
             }
             Err(err) => {
-                error!("failed to read worker setting \"{setting_key}\": {err}");
+                error!(
+                    "failed to read worker setting \"{setting_key}\": {}",
+                    crate::error::ErrorChainDisplay(&err)
+                );
                 continue;
             }
         };

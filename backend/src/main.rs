@@ -1,4 +1,5 @@
 mod db;
+mod error;
 mod rpc;
 mod server;
 mod types;

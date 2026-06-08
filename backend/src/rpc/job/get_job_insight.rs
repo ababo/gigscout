@@ -1,5 +1,6 @@
 use super::{Insight, RpcState, error};
 use crate::db;
+use crate::error::ErrorChainDisplay;
 use crate::worker;
 use jsonrpsee::core::RpcResult;
 use log::warn;
@@ -104,7 +105,8 @@ async fn compute_job_uniqueness(state: &RpcState, job_id: &str) -> RpcResult<Opt
         Ok(column) => column,
         Err(err) => {
             warn!(
-                "job insight uniqueness skipped job_id={job_id} embedder_worker_id={embedder_worker_id}: {err}"
+                "job insight uniqueness skipped job_id={job_id} embedder_worker_id={embedder_worker_id}: {}",
+                ErrorChainDisplay(&err)
             );
             return Ok(None);
         }
