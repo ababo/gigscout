@@ -142,10 +142,13 @@ function findWinningRule(
   return null;
 }
 
-function applyWinningRule(result: {
-  rule: ExtractionRule;
-  element: HTMLElement;
-}) {
+function applyWinningRule(
+  result: {
+    rule: ExtractionRule;
+    element: HTMLElement;
+  },
+  resetTimer: boolean,
+) {
   if (!result.rule.send) {
     return;
   }
@@ -155,13 +158,14 @@ function applyWinningRule(result: {
     return;
   }
 
-  updateElement(key, result.rule.send, result.element, true);
+  const shouldResetTimer = result.rule.listTile ? resetTimer : true;
+  updateElement(key, result.rule.send, result.element, shouldResetTimer);
 }
 
 function discoverInSubtree(root: HTMLElement) {
   const rootResult = findWinningRule(root);
   if (rootResult) {
-    applyWinningRule(rootResult);
+    applyWinningRule(rootResult, true);
   }
 
   for (const rule of EXTRACTION_RULES) {
@@ -171,7 +175,7 @@ function discoverInSubtree(root: HTMLElement) {
     for (const element of root.querySelectorAll<HTMLElement>(rule.selector)) {
       const result = findWinningRule(element);
       if (result) {
-        applyWinningRule(result);
+        applyWinningRule(result, true);
       }
     }
   }
@@ -275,9 +279,11 @@ function handleKeyUp(event: KeyboardEvent) {
 
 const elementObserver = new MutationObserver((mutations) => {
   for (const mutation of mutations) {
+    const resetTimer = mutation.type === "childList";
+
     const targetResult = findWinningRule(mutation.target);
     if (targetResult) {
-      applyWinningRule(targetResult);
+      applyWinningRule(targetResult, resetTimer);
     }
 
     for (const node of mutation.addedNodes) {

@@ -6,6 +6,7 @@ export enum NumWeekHours {
 }
 
 export enum Duration {
+  LESS_THAN_WEEK = "less_than_week",
   LESS_THAN_MONTH = "less_than_month",
   BETWEEN_1_AND_3_MONTHS = "between_1_and_3_months",
   BETWEEN_3_AND_6_MONTHS = "between_3_and_6_months",
@@ -25,38 +26,40 @@ export enum ProjectType {
 }
 
 /**
- * @branch li:has([data-cy=clock-hourly]), [data-test=job-metrics-workload]
+ * @branch li:has([data-cy=clock-hourly]), [data-test=job-metrics-workload], [data-test=duration], [data-test=duration-label]
  */
 export type HourlyEngagement = {
   type: "hourly";
   /**
-   * @selector li:has([data-cy=clock-hourly]) strong, [data-test=job-metrics-workload] span:first-child
-   * @transform replace("Less than 30 hrs/week", "less_than_30") | replace("More than 30 hrs/week", "more_than_30") | replace("Hours to be determined", "to_be_determined") | replace("Not Sure", "not_sure")
+   * @selector li:has([data-cy=clock-hourly]) strong, [data-test=job-metrics-workload] span:first-child, [data-test=duration], [data-test=duration-label] > strong:last-child
+   * @transform replace(/^[^,]+,\s/, "") | replace("Less than 30 hrs/week", "less_than_30") | replace("More than 30 hrs/week", "more_than_30") | replace("Hours to be determined", "to_be_determined") | replace("Not Sure", "not_sure") | replace("30+ hrs/week", "more_than_30")
    */
   numWeekHours: NumWeekHours;
   /**
    * @minimum 3
    * @maximum 9999
-   * @selector li:has([data-cy=clock-timelog]) > div > div:first-child, [data-test=job-metrics-budget-hourly] span div:first-child strong
+   * @selector li:has([data-cy=clock-timelog]) > div > div:first-child, [data-test=job-metrics-budget-hourly] span div:first-child strong, [data-test=job-type], [data-test=job-type-label] > strong
+   * @transform replace(/^Hourly:\s([^-\s]+)\s*-\s*[^-\s]+$/, "$1")
    * @parse currency
    */
   minHourlyRate?: number;
   /**
    * @minimum 3
    * @maximum 9999
-   * @selector li:has([data-cy=clock-timelog]) > div > div:last-child, [data-test=job-metrics-budget-hourly] span div:last-child strong
+   * @selector li:has([data-cy=clock-timelog]) > div > div:last-child, [data-test=job-metrics-budget-hourly] span div:last-child strong, [data-test=job-type], [data-test=job-type-label] > strong
+   * @transform replace(/^Hourly:\s[^-\s]+\s*-\s*([^-\s]+).*$/, "$1")
    * @parse currency
    */
   maxHourlyRate?: number;
 };
 
 /**
- * @branch li:has([data-cy=fixed-price]), [data-test=budget-amount]
+ * @branch li:has([data-cy=fixed-price]), [data-test=budget-amount], [data-test=budget], [data-test=is-fixed-price]
  */
 export type FixedPriceEngagement = {
   type: "fixed_price";
   /**
-   * @selector li:has([data-cy=fixed-price]) strong, [data-test=budget-amount]
+   * @selector li:has([data-cy=fixed-price]) strong, [data-test=budget-amount], [data-test=budget], [data-test=is-fixed-price] > strong:last-child
    * @parse currency
    */
   budget: number;
@@ -78,35 +81,35 @@ type PreferredQualification = {
 
 export type JobDetails = {
   /**
-   * @selector h4:first-of-type span, .job-header-title
+   * @selector h4.align-items-center > span, .job-header-title, .job-tile-title a
    */
   title: string;
   /**
-   * @selector div[data-test=Description] p, [data-test="Description Description"] > p
+   * @selector div[data-test=Description] p, [data-test="Description Description"] > p, [data-test=job-description-text], [data-test="UpCLineClamp JobDescription"] p
    */
   description: string;
   /**
-   * @selector .posted-on-line span, span[data-test=posted-time]
+   * @selector .posted-on-line span, span[data-test=posted-time], [data-test=posted-on], [data-test=job-pubilshed-date]
    * @transform replace("Posted ", "")
    */
   postedAt: string;
   /**
    * @selector .posted-on-line .d-inline-flex:has(svg) p, header [data-test=location-label] > span
    */
-  location: string;
+  location?: string;
   /**
-   * @selector #featured-job, [data-test=job-metrics-featured] div
+   * @selector #featured-job, [data-test=job-metrics-featured] div, [data-test=featured-badge], [data-test="UpCPopover JobBadgePremium"]
    * @transform replace(/^.*$/, "true")
    */
   isFeatured?: boolean;
   engagement: Engagement;
   /**
-   * @selector li:has([data-cy^="duration"]) > strong > span:first-child, [data-test=job-metrics-duration] span > span:first-child
-   * @transform replace("Less than 1 month", "less_than_month") | replace("1 to 3 months", "between_1_and_3_months") | replace("3 to 6 months", "between_3_and_6_months") | replace("More than 6 months", "more_than_6_months")
+   * @selector li:has([data-cy^="duration"]) > strong > span:first-child, [data-test=job-metrics-duration] span > span:first-child, [data-test=duration], [data-test=duration-label] > strong:last-child
+   * @transform replace(/,.*$/, "") | replace("Less than 1 week", "less_than_week") | replace("Less than 1 month", "less_than_month") | replace("1 to 3 months", "between_1_and_3_months") | replace("3 to 6 months", "between_3_and_6_months") | replace("More than 6 months", "more_than_6_months")
    */
   duration?: Duration;
   /**
-   * @selector li:has([data-cy^="expertise"]) > strong, [data-test=job-metrics-experience] span:first-child
+   * @selector li:has([data-cy^=expertise]) > strong, [data-test=job-metrics-experience] span:first-child, [data-test=contractor-tier], [data-test=experience-level] > strong
    * @transform replace("Entry level", "entry_level") | replace("Intermediate", "intermediate") | replace("Expert", "expert")
    */
   experienceLevel: ExperienceLevel;
@@ -116,7 +119,7 @@ export type JobDetails = {
    */
   projectType?: ProjectType;
   /**
-   * @selector section:has(.skills-list) > div > div:first-child > div > span, [data-test=expertise-group-mandatory] .ngm-tag-skill
+   * @selector section:has(.skills-list) > div > div:first-child > div > span, [data-test=expertise-group-mandatory] .ngm-tag-skill, [data-test=token-container] ul > a, [data-test="TokenClamp JobAttrs"] [data-test=token] > span
    */
   mandatorySkills?: string[];
   /**
@@ -135,7 +138,7 @@ export type JobDetails = {
 
 export type JobClientDetails = {
   /**
-   * @selector div:has(> span > span > .payment-verified), [data-test=about-client-payment-verified]
+   * @selector div:has(> span > span > .payment-verified), [data-test=about-client-payment-verified], .is-verified
    * @transform replace(/^.*$/, "true")
    */
   paymentVerified?: boolean;
@@ -147,18 +150,19 @@ export type JobClientDetails = {
   /**
    * @minimum 0
    * @maximum 5
-   * @selector .rating > span, [data-test=about-client-rating]
-   * @transform replace(/^(\d+(?:\.\d+)?) of .*$/, "$1")
+   * @selector .rating > span, [data-test=about-client-rating], .rating-minimal > div:last-child, [data-test="feedback-rating UpCRating"] > div:last-child, [data-test="feedback-rating UpCRating"] > div > span
+   * @transform replace(/^Rating is ([^ ]+) out of [^.]+\.$/, "$1") | replace(/^(\d+(?:\.\d+)?) of .*$/, "$1")
    */
   rating?: number;
   /**
    * @minimum 0
-   * @selector .rating > span, [data-test=about-client-rating]
-   * @transform replace(/^.* of (\d+) reviews?$/, "$1")
+   * @selector .rating > span, [data-test=about-client-rating], [data-test="feedback-rating UpCRating"] > div > span
+   * @transform replace(/^Rating is [^ ]+ out of ([^.]+)\.$/, "$1") | replace(/^.* of (\d+) reviews?$/, "$1")
    */
   reviewCount?: number;
   /**
-   * @selector [data-qa=client-location] > strong, [data-test=about-client-location] > div:first-child
+   * @selector [data-qa=client-location] > strong, [data-test=about-client-location] > div:first-child, [data-test=client-country], [data-test=location] > div > span
+   * @transform replace(/Location\s+/, "")
    */
   country: string;
   /**
@@ -178,17 +182,17 @@ export type JobClientDetails = {
    * @transform replace(/^(\d+)% hire rate.*$/, "$1")
    * @parse percentage
    */
-  hireRate: number;
+  hireRate?: number;
   /**
    * @minimum 0
    * @selector [data-qa=client-job-posting-stats] > div, [data-test=about-client-job-stats] > div:last-child > span:last-child
    * @transform replace(/^.*?(\d+)\s*open\s*job.*$/, "$1")
    */
-  openJobCount: number;
+  openJobCount?: number;
   /**
    * @minimum 0
-   * @selector [data-qa=client-spend] > span > span, [data-test=about-client-spend-stats] > div:first-child
-   * @transform replace(" total spent", "")
+   * @selector [data-qa=client-spend] > span > span, [data-test=about-client-spend-stats] > div:first-child, [data-test=client-spendings] [data-test=formatted-amount], [data-test=total-spent] > div > strong
+   * @transform replace(" total spent", "") | replace(/\+$/, "")
    * @parse currency
    */
   totalSpent?: number;
@@ -228,7 +232,7 @@ export type JobClientDetails = {
    * @selector [data-qa=client-contract-date], [data-test=about-client-member-since]
    * @transform replace(/^Member since\s*(.*)$/, "$1")
    */
-  memberSince: string;
+  memberSince?: string;
 };
 
 export type JobData = {

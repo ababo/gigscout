@@ -110,6 +110,10 @@ async function handleContentMessage(
 }
 
 async function handleJobDiscovered(msg: JobDiscoveredMessage): Promise<void> {
+  if (msg.preview) {
+    return;
+  }
+
   const rpcClient = await rpcClientReady;
 
   try {

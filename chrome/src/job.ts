@@ -57,6 +57,7 @@ export type JobExtractionRule = {
   itemKind: "job" | "work_history" | "other_job_item";
   extractKey: (element: HTMLElement) => string | null;
   send?: (key: string) => void;
+  listTile?: true;
 };
 
 type ElementState = {
@@ -255,7 +256,7 @@ function otherJobItemFingerprint(
   return hash;
 }
 
-function createJobSend(ctx: JobDiscoveryContext) {
+function createJobSend(ctx: JobDiscoveryContext, preview: boolean) {
   const { selectors, schemas, validators, getElementState, send } = ctx;
   return (key: string) => {
     const state = getElementState(key);
@@ -284,6 +285,7 @@ function createJobSend(ctx: JobDiscoveryContext) {
         {
           type: MessageType.JOB_DISCOVERED,
           id: key,
+          preview,
           data: observedData,
           activityObservation,
         },
@@ -395,23 +397,27 @@ export function buildJobExtractionRules(
       selector: selectors.bestMatchesJobTile,
       itemKind: "job",
       extractKey: (job) => job.getAttribute(selectors.bestMatchesJobTileAttr),
+      send: createJobSend(ctx, true),
+      listTile: true,
     },
     {
       selector: selectors.searchJobTile,
       itemKind: "job",
       extractKey: (job) => job.getAttribute(selectors.searchJobTileAttr),
+      send: createJobSend(ctx, true),
+      listTile: true,
     },
     {
       selector: selectors.jobDetailsContent,
       itemKind: "job",
       extractKey: () => extractJobIdFromPage(selectors),
-      send: createJobSend(ctx),
+      send: createJobSend(ctx, false),
     },
     {
       selector: selectors.jobDetailsViewer,
       itemKind: "job",
       extractKey: () => extractJobIdFromPage(selectors),
-      send: createJobSend(ctx),
+      send: createJobSend(ctx, false),
     },
   ];
 }

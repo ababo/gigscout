@@ -18,6 +18,7 @@ export enum MessageType {
 export type JobDiscoveredMessage = {
   type: typeof MessageType.JOB_DISCOVERED;
   id: string;
+  preview: boolean;
   data: JobData;
   activityObservation: JobActivityObservation;
 };

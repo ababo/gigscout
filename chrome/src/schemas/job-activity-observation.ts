@@ -14,7 +14,7 @@ export type JobActivityObservation = {
   /**
    * @selector .client-activity-items > li, .client-activity-item
    */
-  clientActivities: ClientActivity[];
+  clientActivities?: ClientActivity[];
   /**
    * @selector section h5 strong, [data-test="bids-high"] > span:last-child
    * @transform replace(/^.*?High\s*\$([\d,]+(?:\.\d+)?).*$/, "$1")
@@ -33,4 +33,10 @@ export type JobActivityObservation = {
    * @parse currency
    */
   bidLow?: number;
+  /**
+   * Used for preview only.
+   * @selector [data-test=proposals-tier]
+   * @transform replace("Proposals: ", "")
+   */
+  proposalCount?: string;
 };
