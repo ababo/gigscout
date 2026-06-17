@@ -11,35 +11,53 @@ pub struct Job {
     pub created_at: Timestamp,
     pub posted_at: Timestamp,
     pub data: Value,
+    pub preview: bool,
 }
 
-pub async fn get_or_insert_job(pool: &PgPool, job: &mut Job) -> Result<bool, sqlx::Error> {
-    let row = sqlx::query(
-        r#"
-        WITH inserted AS (
-            INSERT INTO jobs (id, created_at, posted_at, data)
-            VALUES ($1, $2, $3, $4)
-            ON CONFLICT (id) DO NOTHING
-            RETURNING id, created_at, posted_at, data, TRUE AS inserted
-        )
-        SELECT id, created_at, posted_at, data, inserted
-        FROM inserted
-        UNION ALL
-        SELECT jobs.id, jobs.created_at, jobs.posted_at, jobs.data, FALSE AS inserted
-        FROM jobs
-        WHERE jobs.id = $1
-          AND NOT EXISTS (SELECT 1 FROM inserted)
-        "#,
+/// Calls `f` with the existing job row (if any).
+/// If `f` returns `Some(new_job)`, writes that value and returns `Ok(true)`.
+/// If `f` returns `None`, returns `Ok(false)` without writing.
+/// The read and write are wrapped in a transaction with `SELECT … FOR UPDATE`.
+pub async fn upsert_job<F>(pool: &PgPool, job: &Job, f: F) -> Result<bool, sqlx::Error>
+where
+    F: FnOnce(Option<Job>) -> Option<Job>,
+{
+    let mut tx = pool.begin().await?;
+
+    let existing: Option<Job> = sqlx::query(
+        "SELECT id, created_at, posted_at, data, preview FROM jobs WHERE id = $1 FOR UPDATE",
     )
     .bind(&job.id)
-    .bind(job.created_at.to_sqlx())
-    .bind(job.posted_at.to_sqlx())
-    .bind(Json(job.data.clone()))
-    .fetch_one(pool)
+    .fetch_optional(&mut *tx)
+    .await?
+    .map(|row| job_from_row(&row))
+    .transpose()?;
+
+    let Some(new_job) = f(existing) else {
+        tx.commit().await?;
+        return Ok(false);
+    };
+
+    sqlx::query(
+        r#"
+        INSERT INTO jobs (id, created_at, posted_at, data, preview)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (id) DO UPDATE
+        SET created_at = EXCLUDED.created_at,
+            data       = EXCLUDED.data,
+            preview    = EXCLUDED.preview
+        "#,
+    )
+    .bind(&new_job.id)
+    .bind(new_job.created_at.to_sqlx())
+    .bind(new_job.posted_at.to_sqlx())
+    .bind(Json(new_job.data.clone()))
+    .bind(new_job.preview)
+    .execute(&mut *tx)
     .await?;
 
-    *job = job_from_row(&row)?;
-    row.try_get("inserted")
+    tx.commit().await?;
+    Ok(true)
 }
 
 fn job_from_row(row: &sqlx::postgres::PgRow) -> Result<Job, sqlx::Error> {
@@ -48,6 +66,7 @@ fn job_from_row(row: &sqlx::postgres::PgRow) -> Result<Job, sqlx::Error> {
         created_at: row.try_get::<SqlxTimestamp, _>("created_at")?.to_jiff(),
         posted_at: row.try_get::<SqlxTimestamp, _>("posted_at")?.to_jiff(),
         data: row.try_get::<Json<Value>, _>("data")?.0,
+        preview: row.try_get("preview")?,
     })
 }
 

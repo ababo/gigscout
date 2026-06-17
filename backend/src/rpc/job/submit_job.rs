@@ -12,7 +12,10 @@ pub(super) async fn handle_submit_job(
     id: String,
     data: Value,
     activity_observation: Value,
+    preview: Option<bool>,
 ) -> RpcResult<db::Job> {
+    let preview = preview.unwrap_or(false);
+
     let posted_at_text = data
         .get("job")
         .and_then(Value::as_object)
@@ -27,27 +30,25 @@ pub(super) async fn handle_submit_job(
         .checked_sub(SignedDuration::from_secs(age_secs))
         .map_err(|_| error::invalid_params("data.job.postedAt too far in the past"))?;
 
-    let mut job = db::Job {
+    let job = db::Job {
         id: id.clone(),
         created_at: now,
         posted_at,
         data,
+        preview,
     };
 
-    let inserted_job = db::get_or_insert_job(&state.pool, &mut job)
-        .await
-        .map_err(error::database_error)?;
-    if inserted_job {
-        info!("job.submit_job inserted id={id}");
-    }
-
-    if !has_required_bid_fields(&activity_observation) {
-        info!(
-            "job.submit_job activity skipped job_id={} reason=missing_bid_fields keys={}",
-            job.id,
-            activity_observation_keys(&activity_observation),
-        );
-        return Ok(job);
+    let mutated_job = db::upsert_job(&state.pool, &job, |existing| {
+        let upgrade = match existing {
+            None => true,
+            Some(e) => e.preview && !job.preview,
+        };
+        upgrade.then_some(job.clone())
+    })
+    .await
+    .map_err(error::database_error)?;
+    if mutated_job {
+        info!("job.submit_job mutated id={id} preview={preview}");
     }
 
     let horizons = db::get_setting::<Vec<u32>>(&state.pool, OBSERVATION_HORIZON_SETTING)
@@ -83,54 +84,53 @@ pub(super) async fn handle_submit_job(
         return Ok(job);
     };
 
-    let mut activity = db::JobActivity {
+    let activity = db::JobActivity {
         job_id: id.clone(),
         observation_horizon_mins,
         created_at: now,
         observation: activity_observation,
+        preview,
     };
-    let inserted_activity = db::get_or_insert_job_activity(&state.pool, &mut activity)
-        .await
-        .map_err(error::database_error)?;
-    if inserted_activity {
+    let mutated_activity = db::upsert_job_activity(&state.pool, &activity, |existing| {
+        let upgrade = match existing {
+            None => true,
+            Some(e) => {
+                !activity.preview
+                    && (e.preview || (!has_bids(&e.observation) && has_bids(&activity.observation)))
+            }
+        };
+        upgrade.then_some(activity.clone())
+    })
+    .await
+    .map_err(error::database_error)?;
+    if mutated_activity {
         info!(
-            "job.submit_job activity inserted job_id={} horizon_mins={observation_horizon_mins}",
+            "job.submit_job activity mutated job_id={} horizon_mins={observation_horizon_mins} preview={preview}",
             job.id,
         );
     } else {
         info!(
-            "job.submit_job activity skipped job_id={} reason=already_exists horizon_mins={observation_horizon_mins}",
+            "job.submit_job activity skipped job_id={} reason=lower_priority horizon_mins={observation_horizon_mins}",
             job.id,
         );
     }
 
     info!(
-        "job.submit_job done job_id={} job_inserted={inserted_job} activity_horizon_mins={observation_horizon_mins} activity_inserted={inserted_activity}",
+        "job.submit_job done job_id={} job_mutated={mutated_job} preview={preview} activity_horizon_mins={observation_horizon_mins} activity_mutated={mutated_activity}",
         job.id,
     );
     Ok(job)
 }
 
-fn has_required_bid_fields(activity_observation: &Value) -> bool {
-    activity_observation
+fn has_bids(observation: &Value) -> bool {
+    observation
         .as_object()
         .map(|obj| {
             obj.contains_key("bidHigh")
-                && obj.contains_key("bidAverage")
-                && obj.contains_key("bidLow")
+                || obj.contains_key("bidAverage")
+                || obj.contains_key("bidLow")
         })
         .unwrap_or(false)
-}
-
-fn activity_observation_keys(activity_observation: &Value) -> String {
-    match activity_observation.as_object() {
-        Some(obj) => {
-            let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
-            keys.sort_unstable();
-            keys.join(",")
-        }
-        None => "<not an object>".to_string(),
-    }
 }
 
 /// Age in seconds since posting. Uses fixed-length units so it can be subtracted from [`Timestamp`].

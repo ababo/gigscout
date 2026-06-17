@@ -11,41 +11,69 @@ pub struct JobActivity {
     pub observation_horizon_mins: u32,
     pub created_at: Timestamp,
     pub observation: Value,
+    pub preview: bool,
 }
 
-pub async fn get_or_insert_job_activity(
+/// Calls `f` with the existing activity row for `(job_id, observation_horizon_mins)` (if any).
+/// If `f` returns `Some(new_activity)`, writes that value and returns `Ok(true)`.
+/// If `f` returns `None`, returns `Ok(false)` without writing.
+/// The read and write are wrapped in a transaction with `SELECT … FOR UPDATE`.
+pub async fn upsert_job_activity<F>(
     pool: &PgPool,
-    activity: &mut JobActivity,
-) -> Result<bool, sqlx::Error> {
+    activity: &JobActivity,
+    f: F,
+) -> Result<bool, sqlx::Error>
+where
+    F: FnOnce(Option<JobActivity>) -> Option<JobActivity>,
+{
     let horizon = i32::try_from(activity.observation_horizon_mins)
         .map_err(|_| sqlx::Error::Protocol("observation_horizon_mins exceeds i32 range".into()))?;
-    let row = sqlx::query(
+
+    let mut tx = pool.begin().await?;
+
+    let existing: Option<JobActivity> = sqlx::query(
         r#"
-        WITH inserted AS (
-            INSERT INTO job_activities (job_id, observation_horizon_mins, created_at, observation)
-            VALUES ($1, $2, $3, $4)
-            ON CONFLICT (job_id, observation_horizon_mins) DO NOTHING
-            RETURNING job_id, observation_horizon_mins, created_at, observation, TRUE AS inserted
-        )
-        SELECT job_id, observation_horizon_mins, created_at, observation, inserted
-        FROM inserted
-        UNION ALL
-        SELECT job_activities.job_id, job_activities.observation_horizon_mins, job_activities.created_at, job_activities.observation, FALSE AS inserted
+        SELECT job_id, observation_horizon_mins, created_at, observation, preview
         FROM job_activities
-        WHERE job_activities.job_id = $1
-          AND job_activities.observation_horizon_mins = $2
-          AND NOT EXISTS (SELECT 1 FROM inserted)
+        WHERE job_id = $1 AND observation_horizon_mins = $2
+        FOR UPDATE
         "#,
     )
     .bind(&activity.job_id)
     .bind(horizon)
-    .bind(activity.created_at.to_sqlx())
-    .bind(Json(activity.observation.clone()))
-    .fetch_one(pool)
+    .fetch_optional(&mut *tx)
+    .await?
+    .map(|row| job_activity_from_row(&row))
+    .transpose()?;
+
+    let Some(new_activity) = f(existing) else {
+        tx.commit().await?;
+        return Ok(false);
+    };
+
+    let new_horizon = i32::try_from(new_activity.observation_horizon_mins)
+        .map_err(|_| sqlx::Error::Protocol("observation_horizon_mins exceeds i32 range".into()))?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO job_activities (job_id, observation_horizon_mins, created_at, observation, preview)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (job_id, observation_horizon_mins) DO UPDATE
+        SET created_at  = EXCLUDED.created_at,
+            observation = EXCLUDED.observation,
+            preview     = EXCLUDED.preview
+        "#,
+    )
+    .bind(&new_activity.job_id)
+    .bind(new_horizon)
+    .bind(new_activity.created_at.to_sqlx())
+    .bind(Json(new_activity.observation.clone()))
+    .bind(new_activity.preview)
+    .execute(&mut *tx)
     .await?;
 
-    *activity = job_activity_from_row(&row)?;
-    row.try_get("inserted")
+    tx.commit().await?;
+    Ok(true)
 }
 
 fn job_activity_from_row(row: &sqlx::postgres::PgRow) -> Result<JobActivity, sqlx::Error> {
@@ -54,5 +82,6 @@ fn job_activity_from_row(row: &sqlx::postgres::PgRow) -> Result<JobActivity, sql
         observation_horizon_mins: row.try_get::<i32, _>("observation_horizon_mins")? as u32,
         created_at: row.try_get::<SqlxTimestamp, _>("created_at")?.to_jiff(),
         observation: row.try_get::<Json<Value>, _>("observation")?.0,
+        preview: row.try_get("preview")?,
     })
 }

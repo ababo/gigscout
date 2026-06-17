@@ -28,6 +28,7 @@ pub(crate) trait JobApi {
         id: String,
         data: Value,
         activity_observation: Value,
+        preview: Option<bool>,
     ) -> RpcResult<db::Job>;
 
     #[method(name = "submit_work_history_item", param_kind = map)]
@@ -61,8 +62,9 @@ impl JobApiServer for RpcState {
         id: String,
         data: Value,
         activity_observation: Value,
+        preview: Option<bool>,
     ) -> RpcResult<db::Job> {
-        submit_job::handle_submit_job(self, id, data, activity_observation).await
+        submit_job::handle_submit_job(self, id, data, activity_observation, preview).await
     }
 
     async fn submit_work_history_item(

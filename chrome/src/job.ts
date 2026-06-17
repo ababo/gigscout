@@ -435,10 +435,6 @@ export function handleJobHover(
 ): boolean {
   const kind = rule.itemKind;
 
-  if (hoverState.element === element && hoverState.kind === kind) {
-    return true;
-  }
-
   const key = rule.extractKey(element);
   if (key === null) {
     return false;

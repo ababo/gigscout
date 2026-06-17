@@ -504,6 +504,18 @@ function ensurePanelHost(): HTMLDivElement {
     return host;
   }
 
+  // Guard against re-injection: if a panel from a previous script instance is
+  // already in the DOM, reclaim it rather than creating a duplicate.
+  const existing = document.getElementById(PANEL_HOST_ID);
+  if (existing instanceof HTMLDivElement) {
+    host = existing;
+    contentEl =
+      existing.shadowRoot?.querySelector<HTMLDivElement>(
+        ".gigscout-panel-content",
+      ) ?? null;
+    return existing;
+  }
+
   const panelHost = document.createElement("div");
   panelHost.id = PANEL_HOST_ID;
 

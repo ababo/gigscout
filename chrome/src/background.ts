@@ -110,10 +110,6 @@ async function handleContentMessage(
 }
 
 async function handleJobDiscovered(msg: JobDiscoveredMessage): Promise<void> {
-  if (msg.preview) {
-    return;
-  }
-
   const rpcClient = await rpcClientReady;
 
   try {
@@ -121,6 +117,7 @@ async function handleJobDiscovered(msg: JobDiscoveredMessage): Promise<void> {
       id: msg.id,
       data: msg.data,
       activity_observation: msg.activityObservation,
+      preview: msg.preview,
     });
     console.info(`job ${msg.id} submitted to backend`);
   } catch (error) {
