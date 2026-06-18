@@ -2,7 +2,7 @@ use super::{RpcState, error};
 use crate::db;
 use jiff::{SignedDuration, Timestamp};
 use jsonrpsee::core::RpcResult;
-use log::{debug, info};
+use log::{debug, info, warn};
 use serde_json::Value;
 
 const OBSERVATION_HORIZON_SETTING: &str = "job.observation_horizon_mins";
@@ -22,8 +22,10 @@ pub(super) async fn handle_submit_job(
         .and_then(|job| job.get("postedAt"))
         .and_then(Value::as_str)
         .ok_or_else(|| error::invalid_params("missing data.job.postedAt"))?;
-    let age_secs = parse_posted_at_age_secs(posted_at_text)
-        .ok_or_else(|| error::invalid_params("invalid data.job.postedAt"))?;
+    let age_secs = parse_posted_at_age_secs(posted_at_text).ok_or_else(|| {
+        warn!("invalid data.job.postedAt value ({:?})", posted_at_text);
+        error::invalid_params("invalid data.job.postedAt")
+    })?;
 
     let now = Timestamp::now();
     let posted_at = now
