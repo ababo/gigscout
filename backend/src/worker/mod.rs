@@ -55,6 +55,12 @@ impl From<UnknownEmbeddingColumnError> for WorkerError {
     }
 }
 
+impl WorkerError {
+    pub(crate) fn is_transient_connection_error(&self) -> bool {
+        matches!(self, WorkerError::OllamaHttp { source, .. } if source.is_connect() || source.is_request())
+    }
+}
+
 pub(crate) fn ollama_http_err(
     endpoint: &str,
     target_id: &str,

@@ -2,7 +2,7 @@ use super::{OllamaConfig, WorkerError, ollama_http_err, truncate_for_error_log};
 use crate::db::{self, Feature, FeatureValue};
 use crate::error::ErrorChainDisplay;
 use jiff::Timestamp;
-use log::{error, info};
+use log::{debug, error, info};
 use pgvector::HalfVector;
 use serde_json::Value;
 use sqlx::PgPool;
@@ -33,6 +33,7 @@ impl Mode {
 pub async fn run(pool: PgPool, worker_id: String) {
     let client = reqwest::Client::new();
     let mut interval = Duration::ZERO;
+    let mut transient_skips = 0u32;
 
     info!("worker \"{worker_id}\": started");
 
@@ -47,6 +48,7 @@ pub async fn run(pool: PgPool, worker_id: String) {
                     "worker \"{worker_id}\": config reload failed: {}",
                     ErrorChainDisplay(&err)
                 );
+                transient_skips = 0;
                 tokio::time::sleep(interval).await;
                 continue;
             }
@@ -55,12 +57,35 @@ pub async fn run(pool: PgPool, worker_id: String) {
         let table = config.target.table();
 
         match tick(&pool, &client, &worker_id, &config, table).await {
-            Ok(true) => continue,
-            Ok(false) => {}
-            Err(err) => error!(
-                "worker \"{worker_id}\": tick failed: {}",
-                ErrorChainDisplay(&err)
-            ),
+            Ok(true) => {
+                transient_skips = 0;
+                continue;
+            }
+            Ok(false) => {
+                transient_skips = 0;
+            }
+            Err(err) if err.is_transient_connection_error() => {
+                transient_skips += 1;
+                if transient_skips < 3 {
+                    debug!(
+                        "worker \"{worker_id}\": tick failed (transient skip {transient_skips}): {}",
+                        ErrorChainDisplay(&err)
+                    );
+                } else {
+                    error!(
+                        "worker \"{worker_id}\": tick failed: {}",
+                        ErrorChainDisplay(&err)
+                    );
+                    transient_skips = 0;
+                }
+            }
+            Err(err) => {
+                transient_skips = 0;
+                error!(
+                    "worker \"{worker_id}\": tick failed: {}",
+                    ErrorChainDisplay(&err)
+                );
+            }
         }
         tokio::time::sleep(interval).await;
     }
