@@ -32,7 +32,7 @@ export type HourlyEngagement = {
   type: "hourly";
   /**
    * @selector li:has([data-cy=clock-hourly]) strong, [data-test=job-metrics-workload] span:first-child, [data-test=duration], [data-test=duration-label] > strong:last-child
-   * @transform replace(/^[^,]+,\s/, "") | replace("Less than 30 hrs/week", "less_than_30") | replace("More than 30 hrs/week", "more_than_30") | replace("Hours to be determined", "to_be_determined") | replace("Not Sure", "not_sure") | replace("30+ hrs/week", "more_than_30")
+   * @transform replace(/^[^,]+,\s/, "") | replace("Less than 30 hrs/week", "less_than_30") | replace("More than 30 hrs/week", "more_than_30") | replace("Hours to be determined", "to_be_determined") | replace(/Not sure/gi, "not_sure") | replace("30+ hrs/week", "more_than_30")
    */
   numWeekHours: NumWeekHours;
   /**
@@ -110,7 +110,7 @@ export type JobDetails = {
   duration?: Duration;
   /**
    * @selector li:has([data-cy^=expertise]) > strong, [data-test=job-metrics-experience] span:first-child, [data-test=contractor-tier], [data-test=experience-level] > strong
-   * @transform replace("Entry level", "entry_level") | replace("Intermediate", "intermediate") | replace("Expert", "expert")
+   * @transform replace(/Entry level/gi, "entry_level") | replace("Intermediate", "intermediate") | replace("Expert", "expert")
    */
   experienceLevel: ExperienceLevel;
   /**
